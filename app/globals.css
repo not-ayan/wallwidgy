@@ -261,6 +261,95 @@ html::-webkit-scrollbar-thumb:hover {
   display: none !important;
 }
 
+/* Native Ad Banner styled as a Pinterest-style Masonry card */
+.wallwidgy-native-ad [class*="__stand"] {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.wallwidgy-native-ad [class*="__bn-container"] {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.wallwidgy-native-ad [class*="__bn"] {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #141414 !important;
+}
+
+.wallwidgy-native-ad [class*="__img-container"] {
+  width: 100% !important;
+  overflow: hidden !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+.wallwidgy-native-ad [class*="__img"] {
+  padding-top: 115% !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  transition: transform 0.35s ease !important;
+}
+
+[data-ad-mode="grid"] .wallwidgy-native-ad [class*="__img"] {
+  padding-top: 56% !important;
+}
+
+.group:hover .wallwidgy-native-ad [class*="__img"] {
+  transform: scale(1.03) !important;
+}
+
+.wallwidgy-native-ad [class*="__title"] {
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 10px 14px 12px !important;
+  text-align: left !important;
+  font-family: var(--font-outfit), system-ui, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 1.35 !important;
+  font-weight: 500 !important;
+  color: #EDEDED !important;
+  background: transparent !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+
+.wallwidgy-native-ad [class*="__cancel-btn"] {
+  top: 12px !important;
+  right: 12px !important;
+  border-radius: 9999px !important;
+}
+
+.wallwidgy-native-ad [class*="__report-container"],
+.wallwidgy-native-ad [class*="__report-final"] {
+  background-color: #141414 !important;
+  color: #EDEDED !important;
+}
+
+.wallwidgy-native-ad [class*="__report-cancel"] {
+  color: #8E8E8E !important;
+}
+
+.wallwidgy-native-ad img {
+  border-radius: 0 !important;
+}
+
+.wallwidgy-native-ad a {
+  color: #EDEDED;
+  text-decoration: none;
+}
+
 /* Constrain Clerk UserButton popover to prevent horizontal out-of-bounds overflow on mobile */
 .cl-userButtonPopoverRootBox {
   max-width: calc(100vw - 1.5rem) !important;

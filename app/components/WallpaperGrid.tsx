@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react"
 import WallpaperModal from "./WallpaperModal"
+import NativeAdBanner from "./NativeAdBanner"
 import Masonry from "react-masonry-css"
 import { useFavorites } from "@/hooks/use-favorites"
 import { getParsedWallpapers } from "@/lib/wallpaper-store"
@@ -188,6 +189,8 @@ export default function WallpaperGrid({
   const [downloadInfo, setDownloadInfo] = useState({ fileName: "", fileType: "" });
   const [layoutMode, setLayoutMode] = useState<"masonry" | "grid">("masonry");
   const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const [adHidden, setAdHidden] = useState(false);
+  const handleAdHide = useCallback(() => setAdHidden(true), []);
 
   const [isPopular, setIsPopular] = useState(categoryFilter === 'popular')
   const [popularDownloadCounts, setPopularDownloadCounts] = useState<Map<string, number>>(new Map())
@@ -664,6 +667,175 @@ export default function WallpaperGrid({
   // Replace the original ImageComponent with the stable one
   const ImageComponent = StableImageComponent;
 
+  // Splice a Pinterest-style sponsored pin inside the Masonry/Grid items after ~2 scrolls
+  const adInsertIndex = isMobileDevice ? 4 : 9;
+  const shouldShowInFeedAd = !favoriteIds && !adHidden && displayedWallpapers.length > adInsertIndex;
+
+  type FeedItem =
+    | { kind: "wallpaper"; wallpaper: Wallpaper; index: number }
+    | { kind: "ad"; key: string };
+
+  const feedItems: FeedItem[] = [];
+  displayedWallpapers.forEach((wallpaper, index) => {
+    if (shouldShowInFeedAd && index === adInsertIndex) {
+      feedItems.push({ kind: "ad", key: "infeed-native-ad-0" });
+    }
+    feedItems.push({ kind: "wallpaper", wallpaper, index });
+  });
+
+  const renderWallpaperCard = (wallpaper: Wallpaper, index: number, mode: "masonry" | "grid") => {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const batchIndex = index % loadMoreSize;
+    const isNewlyLoaded = index >= initialLoadSize;
+    const downloadCount = isPopular
+      ? getResolvedDownloadCount(wallpaper, popularDownloadCounts, index)
+      : 0;
+    const isPortraitAspect = mode === "masonry"
+      ? wallpaper.platform === "Mobile"
+      : filter === "mobile";
+
+    return (
+      <div
+        key={wallpaper.sha}
+        className={mode === "masonry" ? "mb-4 sm:mb-6" : undefined}
+        style={{
+          animationName: isMobile ? 'fadeInUpMobile' : 'fadeInUp',
+          animationDuration: isMobile ? '0.2s' : '0.4s',
+          animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+          animationFillMode: 'both',
+          animationDelay: isNewlyLoaded ? `${isMobile ? batchIndex * 5 : batchIndex * 20}ms` : `${isMobile ? index * 10 : index * 30}ms`
+        }}
+      >
+        <div
+          className={`group relative ${
+            isPortraitAspect ? 'aspect-[9/16]' : 'aspect-[3/2]'
+          } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
+        >
+          <ImageComponent wallpaper={wallpaper} index={index} />
+
+          {/* Enhanced gradient overlay with smoother transition */}
+          <div
+            className="absolute inset-0 transition-opacity duration-300 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100"
+            style={{
+              background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
+              willChange: "opacity"
+            }}
+          />
+
+          {/* Clickable area for modal - only active on desktop */}
+          <div
+            className="absolute inset-0 cursor-pointer hidden sm:block"
+            onClick={(e) => {
+              e.preventDefault();
+              handleClick(wallpaper, false);
+            }}
+          />
+
+          {/* Content with enhanced animations - optimized for mobile */}
+          <div
+            className="absolute inset-0 flex flex-col justify-end p-5 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100 transition-all duration-300 group-hover:translate-y-0 pointer-events-none"
+            style={{ willChange: "opacity, transform" }}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-[15px] font-medium text-white/90 transition-all duration-300 transform translate-y-1 group-hover:translate-y-0 truncate mr-2">
+                {wallpaper.name}
+              </h3>
+            </div>
+
+            {/* Action buttons with simplified animation */}
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                  toggleWallpaperSelection(wallpaper.sha);
+                  return false;
+                }}
+                className={`p-2 rounded-full ${
+                  selectedWallpapers.includes(wallpaper.sha)
+                    ? "bg-[#EDEDED] text-black"
+                    : "bg-black/60 text-white hover:bg-black/70"
+                } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
+                style={{ transitionDelay: '0ms', willChange: "transform" }}
+              >
+                <Download className="w-4 h-4" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                  handleFavorite(wallpaper);
+                  return false;
+                }}
+                className={`p-2 rounded-full ${
+                  isFavorite(wallpaper.sha)
+                    ? "bg-black/60 text-rose-400"
+                    : "bg-black/60 text-white hover:bg-black/70"
+                } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
+                style={{ transitionDelay: isMobile ? '0ms' : '50ms', willChange: "transform" }}
+              >
+                <Heart className={`w-4 h-4 ${isFavorite(wallpaper.sha) ? "fill-rose-400" : ""}`} />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                  handleShare(wallpaper);
+                }}
+                className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
+                style={{ transitionDelay: isMobile ? '0ms' : '100ms', willChange: "transform" }}
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                  handleOpenModal(wallpaper);
+                }}
+                className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
+                style={{ transitionDelay: isMobile ? '0ms' : '150ms', willChange: "transform" }}
+              >
+                <Expand className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Badges */}
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+            <div
+              className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:shadow-lg"
+              style={{ willChange: "transform" }}
+            >
+              {wallpaper.resolution}
+            </div>
+            {downloadCount > 0 && (
+              <div className="flex items-center gap-1 bg-black/75 backdrop-blur-md text-white/90 border border-white/10 px-2 py-1 rounded-full text-xs font-mono shadow-sm">
+                <Download className="w-3 h-3 text-white/70" />
+                <span>{formatDownloadCount(downloadCount)}</span>
+              </div>
+            )}
+          </div>
+          <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+            <div
+              className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:bg-white/20"
+              style={{ willChange: "transform" }}
+            >
+              {wallpaper.tag}
+            </div>
+          </div>
+
+          {/* Simplified highlight border */}
+          <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none"></div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={disableContainer ? "w-full relative pb-24" : "w-full mx-auto px-4 sm:px-6 lg:px-8 pb-32 relative max-w-[90%] md:max-w-[88%] xl:max-w-[85%]"}>
       {/* Desktop Controls Toolbar (Unified wrapped layout) */}
@@ -999,316 +1171,43 @@ export default function WallpaperGrid({
 
       
       {layoutMode === "masonry" ? (
-      <Masonry
-        breakpointCols={breakpointColumnsObj}
-        className="my-masonry-grid"
-        columnClassName="my-masonry-grid_column"
-      >
-        {displayedWallpapers.map((wallpaper, index) => {
-          const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-          // Use modulo to reset animation delay for each batch, preventing long delays
-          const batchIndex = index % loadMoreSize;
-          const isNewlyLoaded = index >= initialLoadSize;
-          const downloadCount = isPopular
-            ? getResolvedDownloadCount(wallpaper, popularDownloadCounts, index)
-            : 0;
-          
-          return (
-            <div 
-              key={wallpaper.sha} 
-              className="mb-4 sm:mb-6"
-              style={{
-                animationName: isMobile ? 'fadeInUpMobile' : 'fadeInUp',
-                animationDuration: isMobile ? '0.2s' : '0.4s',
-                animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-                animationFillMode: 'both',
-                animationDelay: isNewlyLoaded ? `${isMobile ? batchIndex * 5 : batchIndex * 20}ms` : `${isMobile ? index * 10 : index * 30}ms`
-              }}
-            >
-              <div
-                className={`group relative ${
-                  wallpaper.platform === "Mobile"
-                    ? 'aspect-[9/16]' 
-                    : 'aspect-[3/2]'
-                } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
-              >
-                <ImageComponent wallpaper={wallpaper} index={index} />
-                
-                {/* Enhanced gradient overlay with smoother transition */}
-                <div className="absolute inset-0 transition-opacity duration-300 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100"
-                  style={{
-                    background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
-                    willChange: "opacity" // Hardware acceleration hint
-                  }}
-                />
-                
-                {/* Clickable area for modal - only active on desktop */}
-                <div 
-                  className="absolute inset-0 cursor-pointer hidden sm:block"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleClick(wallpaper, false);
-                  }}
-                />
-                
-                {/* Content with enhanced animations - optimized for mobile */}
-                <div className="absolute inset-0 flex flex-col justify-end p-5 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100 transition-all duration-300 group-hover:translate-y-0 pointer-events-none"
-                     style={{ willChange: "opacity, transform" }}>
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[15px] font-medium text-white/90 transition-all duration-300 transform translate-y-1 group-hover:translate-y-0 truncate mr-2">
-                      {wallpaper.name}
-                    </h3>
-                  </div>
-                  
-                  {/* Action buttons with simplified animation */}
-                  <div className="flex items-center gap-2 pointer-events-auto">
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        toggleWallpaperSelection(wallpaper.sha);
-                        return false;
-                      }}
-                      className={`p-2 rounded-full ${
-                        selectedWallpapers.includes(wallpaper.sha)
-                          ? "bg-[#EDEDED] text-black"
-                          : "bg-black/60 text-white hover:bg-black/70"
-                      } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
-                      style={{ transitionDelay: isMobile ? '0ms' : '0ms', willChange: "transform" }}
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        handleFavorite(wallpaper);
-                        return false;
-                      }}
-                      className={`p-2 rounded-full ${
-                        isFavorite(wallpaper.sha)
-                          ? "bg-black/60 text-rose-400"
-                          : "bg-black/60 text-white hover:bg-black/70"
-                      } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
-                      style={{ transitionDelay: isMobile ? '0ms' : '50ms', willChange: "transform" }}
-                    >
-                      <Heart className={`w-4 h-4 ${isFavorite(wallpaper.sha) ? "fill-rose-400" : ""}`} />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        handleShare(wallpaper);
-                      }}
-                      className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                      style={{ transitionDelay: isMobile ? '0ms' : '100ms', willChange: "transform" }}
-                    >
-                      <Share2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        handleOpenModal(wallpaper);
-                      }}
-                      className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                      style={{ transitionDelay: isMobile ? '0ms' : '150ms', willChange: "transform" }}
-                    >
-                      <Expand className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                
-                {/* Badges */}
-                <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
-                  <div
-                    className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:shadow-lg"
-                    style={{ willChange: "transform" }}
-                  >
-                    {wallpaper.resolution}
-                  </div>
-                  {downloadCount > 0 && (
-                    <div className="flex items-center gap-1 bg-black/75 backdrop-blur-md text-white/90 border border-white/10 px-2 py-1 rounded-full text-xs font-mono shadow-sm">
-                      <Download className="w-3 h-3 text-white/70" />
-                      <span>{formatDownloadCount(downloadCount)}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                  <div
-                    className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:bg-white/20"
-                    style={{ willChange: "transform" }}
-                  >
-                    {wallpaper.tag}
-                  </div>
-                </div>
-                
-                {/* Simplified highlight border */}
-                <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none"></div>
-              </div>
-            </div>
-          );
-        })}
-      </Masonry>
+        <Masonry
+          breakpointCols={breakpointColumnsObj}
+          className="my-masonry-grid"
+          columnClassName="my-masonry-grid_column"
+        >
+          {feedItems.map((item) =>
+            item.kind === "ad" ? (
+              <NativeAdBanner
+                key={item.key}
+                mode="masonry"
+                onHide={handleAdHide}
+              />
+            ) : (
+              renderWallpaperCard(item.wallpaper, item.index, "masonry")
+            )
+          )}
+        </Masonry>
       ) : (
-      <div className={`grid gap-4 sm:gap-6 ${
-        filter === "mobile"
-          ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-          : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-      }`}>
-        {displayedWallpapers.map((wallpaper, index) => {
-          const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-          // Use modulo to reset animation delay for each batch, preventing long delays
-          const batchIndex = index % loadMoreSize;
-          const isNewlyLoaded = index >= initialLoadSize;
-          const downloadCount = isPopular
-            ? getResolvedDownloadCount(wallpaper, popularDownloadCounts, index)
-            : 0;
-          
-          return (
-            <div 
-              key={wallpaper.sha}
-              style={{
-                animationName: isMobile ? 'fadeInUpMobile' : 'fadeInUp',
-                animationDuration: isMobile ? '0.2s' : '0.4s',
-                animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-                animationFillMode: 'both',
-                animationDelay: isNewlyLoaded ? `${isMobile ? batchIndex * 5 : batchIndex * 20}ms` : `${isMobile ? index * 10 : index * 30}ms`
-              }}
-            >
-              <div
-                className={`group relative ${
-                  filter === "mobile" 
-                    ? 'aspect-[9/16]' 
-                    : 'aspect-[3/2]'
-                } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
-              >
-                <ImageComponent wallpaper={wallpaper} index={index} />
-                
-                {/* Enhanced gradient overlay with smoother transition */}
-                <div className="absolute inset-0 transition-opacity duration-300 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100"
-                  style={{
-                    background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
-                    willChange: "opacity"
-                  }}
-                />
-                
-                {/* Clickable area for modal - only active on desktop */}
-                <div 
-                  className="absolute inset-0 cursor-pointer hidden sm:block"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleClick(wallpaper, false);
-                  }}
-                />
-                
-                {/* Content with enhanced animations - optimized for mobile */}
-                <div className="absolute inset-0 flex flex-col justify-end p-5 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100 transition-all duration-300 group-hover:translate-y-0 pointer-events-none"
-                     style={{ willChange: "opacity, transform" }}>
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[15px] font-medium text-white/90 transition-all duration-300 transform translate-y-1 group-hover:translate-y-0 truncate mr-2">
-                      {wallpaper.name}
-                    </h3>
-                  </div>
-                  
-                  {/* Action buttons with simplified animation */}
-                  <div className="flex items-center gap-2 pointer-events-auto">
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        toggleWallpaperSelection(wallpaper.sha);
-                        return false;
-                      }}
-                      className={`p-2 rounded-full ${
-                        selectedWallpapers.includes(wallpaper.sha)
-                          ? "bg-[#EDEDED] text-black"
-                          : "bg-black/60 text-white hover:bg-black/70"
-                      } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
-                      style={{ transitionDelay: isMobile ? '0ms' : '0ms', willChange: "transform" }}
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        handleFavorite(wallpaper);
-                        return false;
-                      }}
-                      className={`p-2 rounded-full ${
-                        isFavorite(wallpaper.sha)
-                          ? "bg-black/60 text-rose-400"
-                          : "bg-black/60 text-white hover:bg-black/70"
-                      } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
-                      style={{ transitionDelay: isMobile ? '0ms' : '50ms', willChange: "transform" }}
-                    >
-                      <Heart className={`w-4 h-4 ${isFavorite(wallpaper.sha) ? "fill-rose-400" : ""}`} />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        handleShare(wallpaper);
-                      }}
-                      className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                      style={{ transitionDelay: isMobile ? '0ms' : '100ms', willChange: "transform" }}
-                    >
-                      <Share2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                        handleOpenModal(wallpaper);
-                      }}
-                      className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                      style={{ transitionDelay: isMobile ? '0ms' : '150ms', willChange: "transform" }}
-                    >
-                      <Expand className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-                
-                {/* Badges */}
-                <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
-                  <div
-                    className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:shadow-lg"
-                    style={{ willChange: "transform" }}
-                  >
-                    {wallpaper.resolution}
-                  </div>
-                  {downloadCount > 0 && (
-                    <div className="flex items-center gap-1 bg-black/75 backdrop-blur-md text-white/90 border border-white/10 px-2 py-1 rounded-full text-xs font-mono shadow-sm">
-                      <Download className="w-3 h-3 text-white/70" />
-                      <span>{formatDownloadCount(downloadCount)}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                  <div
-                    className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:bg-white/20"
-                    style={{ willChange: "transform" }}
-                  >
-                    {wallpaper.tag}
-                  </div>
-                </div>
-                
-                {/* Simplified highlight border */}
-                <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none"></div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+        <div
+          className={`grid gap-4 sm:gap-6 ${
+            filter === "mobile"
+              ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+              : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+          }`}
+        >
+          {feedItems.map((item) =>
+            item.kind === "ad" ? (
+              <NativeAdBanner
+                key={item.key}
+                mode="grid"
+                onHide={handleAdHide}
+              />
+            ) : (
+              renderWallpaperCard(item.wallpaper, item.index, "grid")
+            )
+          )}
+        </div>
       )}
 
       {/* Only show download button if not currently downloading */}

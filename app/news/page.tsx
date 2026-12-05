@@ -1,7 +1,7 @@
 'use client'
 
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Header from "../components/Header"
 import Footer from "../components/Footer"
 import BackToTop from "../components/BackToTop"
@@ -22,10 +22,22 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
+    version: "v2.6",
+    date: "December 2026",
+    title: "In-Feed Native Support & UI Polish",
+    badge: "Current",
+    description: "Refined the search dialog, expanded wallpaper preview, and mobile navigation while introducing a single native ad card in the gallery feed to help keep the domain running.",
+    features: [
+      { name: "Domain Cost Support", detail: "Added a single non-intrusive native ad card mixed into the wallpaper grid to help pay for domain and hosting costs." },
+      { name: "Expanded Viewer", detail: "Simplified resolution status capsule and primary download controls in the wallpaper preview modal." },
+      { name: "Search & Gestures", detail: "Widened desktop spotlight search and wired Android back-gesture handling across modals." }
+    ]
+  },
+  {
     version: "v2.5",
     date: "June 2026",
     title: "Grid Redesign & Core Optimizations",
-    badge: "Current",
+    badge: "Stable",
     description: "A major update featuring integrated layout filters, an overhauled search interface, client-side notifications, and significant build optimizations including purging unused codebase assets and tuning middleware matchers.",
     features: [
       { name: "Redesigned Grid", detail: "Integrated category filters directly into the main grid and restructured navigation headers." },
@@ -61,8 +73,28 @@ const RELEASES: Release[] = [
 ]
 
 export default function NewsPage() {
-  const [activeVersion, setActiveVersion] = useState<string>("v2.5")
+  const [activeVersion, setActiveVersion] = useState<string>("v2.6")
+  const [highlightAdNote, setHighlightAdNote] = useState(false)
   const selectedRelease = RELEASES.find((r) => r.version === activeVersion) || RELEASES[0]
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#ad-note") {
+      const target = document.getElementById("ad-note")
+      if (target) {
+        setHighlightAdNote(true)
+        const timer = window.setTimeout(() => {
+          target.scrollIntoView({ behavior: "smooth", block: "center" })
+        }, 60)
+        const clearHighlight = window.setTimeout(() => {
+          setHighlightAdNote(false)
+        }, 2200)
+        return () => {
+          window.clearTimeout(timer)
+          window.clearTimeout(clearHighlight)
+        }
+      }
+    }
+  }, [])
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] font-aspekta selection:bg-white selection:text-black antialiased flex flex-col justify-between">
@@ -90,6 +122,28 @@ export default function NewsPage() {
           {/* Subtle Hairline Divider */}
           <div className="border-t border-white/[0.08] my-12" />
 
+          {/* Ad Transparency Note (Anchored for News dot click) */}
+          <section
+            id="ad-note"
+            className={`scroll-mt-28 p-6 rounded-2xl bg-[#121212] border transition-colors duration-500 space-y-3 mb-12 ${highlightAdNote ? "border-amber-400/40" : "border-white/[0.08]"
+              }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+              <h2 className="text-base sm:text-lg font-medium tracking-tight text-[#EDEDED]">
+                A quick note on domain costs &amp; the single grid ad
+              </h2>
+            </div>
+
+            <p className="text-sm text-[#8E8E8E] leading-relaxed">
+              I added one small native ad banner to help earn enough to cover WallWidgy&apos;s domain renewal costs. To make sure it doesn&apos;t hurt your browsing experience, it isn&apos;t a popup or a sticky overlay — it simply appears as a single card while you scroll through the wallpaper grid.
+            </p>
+
+            <p className="text-xs text-[#666666] leading-relaxed">
+              You might come across that single sponsored card after scrolling past a few rows of wallpapers. Everything else: searching, previews, favorites, and high-res downloads stays clean and uninterrupted.
+            </p>
+          </section>
+
           {/* Section 01: Releases */}
           <section className="space-y-6">
             <span className="text-xs font-mono text-[#555555] block">01</span>
@@ -108,11 +162,10 @@ export default function NewsPage() {
                 <button
                   key={rel.version}
                   onClick={() => setActiveVersion(rel.version)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                    activeVersion === rel.version
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${activeVersion === rel.version
                       ? "bg-[#EDEDED] text-[#0A0A0A] font-semibold"
                       : "bg-white/[0.04] text-[#737370] hover:text-[#EDEDED] hover:bg-white/[0.08] border border-white/[0.05]"
-                  }`}
+                    }`}
                 >
                   {rel.version}
                 </button>

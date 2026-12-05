@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { Heart, Info, ArrowLeft, User, Smartphone } from "lucide-react"
 import { useEffect, useState } from "react"
 import { shouldDisableBlurEffects } from "@/lib/utils"
@@ -18,6 +19,8 @@ interface HeaderProps {
 }
 
 export default function Header({ showBackButton = false, backUrl = "/" }: HeaderProps) {
+  const pathname = usePathname()
+  const showNewsDot = pathname !== "/news"
   const [disableBlur, setDisableBlur] = useState(false)
   const [isVisible, setIsVisible] = useState(true)
   const [lastScrollY, setLastScrollY] = useState(0)
@@ -100,12 +103,18 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
                 <Smartphone className="w-4 h-4" />
               </Link>
               <Link
-                href="/news"
-                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
-                aria-label="Journal"
-                title="Journal"
+                href={showNewsDot ? "/news#ad-note" : "/news"}
+                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
+                aria-label="Journal — Note on domain costs and ads"
+                title="Journal — About the single grid ad"
               >
                 <Info className="w-4 h-4" />
+                {showNewsDot && (
+                  <span
+                    className="absolute top-1 right-1 w-1.5 h-1.5 bg-amber-400 rounded-full ring-2 ring-[#0A0A0A]"
+                    aria-hidden="true"
+                  />
+                )}
               </Link>
               <NotificationCenter />
             </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useCallback } from "react"
-// SmartImage: loads image unoptimized directly and shows error UI
+// SmartImage: loads image unoptimized directly with CDN fallback and error UI
 function SmartImage({
   src,
   alt,
@@ -29,16 +29,23 @@ function SmartImage({
   sizes?: string;
   [key: string]: any;
 }) {
+  const [imgSrc, setImgSrc] = useState(src);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    setImgSrc(src);
     setError(false);
   }, [src]);
 
   const handleImageError = useCallback(() => {
+    const fallback = getCdnFallbackUrl(imgSrc);
+    if (fallback && fallback !== imgSrc) {
+      setImgSrc(fallback);
+      return;
+    }
     setError(true);
     if (onError) onError();
-  }, [onError]);
+  }, [imgSrc, onError]);
 
   if (error) {
     return (
@@ -50,7 +57,7 @@ function SmartImage({
 
   return (
     <Image
-      src={src}
+      src={imgSrc}
       alt={alt}
       width={width}
       height={height}
@@ -70,7 +77,7 @@ import Image from "next/image"  // This is the Next.js Image component
 import { Download, Share2, ChevronLeft, ChevronRight, X, Minus, Plus, Heart, Loader2, Images, Check, Maximize2 } from "lucide-react"
 import Link from "next/link"
 import SimilarWallpapers from "./SimilarWallpapers"
-import { shouldDisableBlurEffects } from "@/lib/utils"
+import { shouldDisableBlurEffects, getCdnFallbackUrl } from "@/lib/utils"
 import { useBackHandler } from "@/hooks/use-back-handler"
 import { useFavorites } from "@/hooks/use-favorites"
 import { trackDownload } from "@/lib/analytics"

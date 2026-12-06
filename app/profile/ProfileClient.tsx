@@ -9,6 +9,7 @@ import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
 import BackToTop from "@/app/components/BackToTop"
 import WallpaperModal from "@/app/components/WallpaperModal"
+import { FallbackImg } from "@/app/components/FallbackImage"
 import { showSakugaToast } from "@/lib/toast"
 import { getParsedWallpapers, Wallpaper } from "@/lib/wallpaper-store"
 import { isIdMatching } from "@/lib/favorites-state"
@@ -625,7 +626,7 @@ export default function ProfileClient() {
             {/* Studio Backdrop System (Full Card Coverage, Seamless Gradient Dissolve) */}
             <div className="absolute inset-0 overflow-hidden pointer-events-none select-none z-0">
               {/* Base Wallpaper with Deep Cinematic Dimming */}
-              <img
+              <FallbackImg
                 src={backdropUrl}
                 alt="Profile Backdrop"
                 className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 filter brightness-[0.55] contrast-[1.08]"
@@ -790,7 +791,7 @@ export default function ProfileClient() {
                       className="group relative aspect-[9/16] rounded-xl overflow-hidden bg-white/[0.03] border border-white/[0.06] hover:border-white/25 transition-colors cursor-pointer"
                       title={wall.name.replace(/\.[^/.]+$/, "")}
                     >
-                      <img
+                      <FallbackImg
                         src={wall.preview_url}
                         alt={wall.name}
                         className="w-full h-full object-cover"
@@ -961,7 +962,7 @@ export default function ProfileClient() {
                         title="Click to change Home wallpaper"
                       >
                         {/* Wallpaper Preview */}
-                        <img
+                        <FallbackImg
                           src={currentSetup.homescreen.previewUrl}
                           alt={currentSetup.homescreen.name}
                           className="w-full h-full object-cover"
@@ -1033,7 +1034,7 @@ export default function ProfileClient() {
                         title="Click to change Lockscreen wallpaper"
                       >
                         {/* Wallpaper Preview */}
-                        <img
+                        <FallbackImg
                           src={currentSetup.lockscreen.previewUrl}
                           alt={currentSetup.lockscreen.name}
                           className="w-full h-full object-cover"
@@ -1401,7 +1402,7 @@ export default function ProfileClient() {
                         }
                         className="group relative aspect-[9/16] rounded-xl overflow-hidden bg-white/[0.03] border border-white/10 hover:border-white/30 cursor-pointer transition-colors"
                       >
-                        <img
+                        <FallbackImg
                           src={wall.preview_url}
                           alt={wall.name}
                           className="w-full h-full object-cover"

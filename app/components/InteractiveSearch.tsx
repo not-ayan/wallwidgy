@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
-import Image from "next/image"
+import { FallbackImage } from "./FallbackImage"
 import {
   Search,
   X,
@@ -563,7 +563,7 @@ export default function InteractiveSearch({
                       <div className="flex items-center min-w-0 flex-1">
                         {/* Rounded thumbnail */}
                         <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-white/5 border border-white/10 shrink-0">
-                          <Image
+                          <FallbackImage
                             src={wallpaper.preview_url}
                             alt={wallpaper.name}
                             fill
@@ -686,7 +686,7 @@ export default function InteractiveSearch({
                           : "border-white/[0.08] hover:border-white/25"
                       }`}
                     >
-                      <Image
+                      <FallbackImage
                         src={wallpaper.preview_url}
                         alt={wallpaper.name}
                         fill

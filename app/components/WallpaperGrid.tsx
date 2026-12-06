@@ -37,6 +37,7 @@ import {
   formatDownloadCount,
 } from "@/lib/ui-state-helpers"
 import { showSakugaToast } from "@/lib/toast"
+import { getCdnFallbackUrl } from "@/lib/utils"
 
 interface WallpaperFile {
   file_name: string;
@@ -102,17 +103,30 @@ const getResolvedDownloadCount = (
 }
 
 const StableImageComponent = React.memo(({ wallpaper, index }: { wallpaper: Wallpaper; index: number }) => {
+  const [imgSrc, setImgSrc] = useState(wallpaper.preview_url);
   const [error, setError] = useState(false);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
 
+  // Reset image source and state if preview_url changes
+  useEffect(() => {
+    setImgSrc(wallpaper.preview_url);
+    setError(false);
+    setIsImageLoaded(false);
+  }, [wallpaper.preview_url]);
+
   // Use a stable ID to identify this specific image and prevent reloads
   const stableId = `image-${wallpaper.sha}`;
 
-  // Custom error handler: if load fails, show error
+  // Fall back from jsDelivr to raw.githubusercontent.com before showing an error state
   const handleImageError = useCallback(() => {
+    const fallback = getCdnFallbackUrl(imgSrc);
+    if (fallback && fallback !== imgSrc) {
+      setImgSrc(fallback);
+      return;
+    }
     setError(true);
-  }, []);
+  }, [imgSrc]);
 
   if (error) {
     return (
@@ -131,7 +145,7 @@ const StableImageComponent = React.memo(({ wallpaper, index }: { wallpaper: Wall
       )}
       <Image
         id={stableId}
-        src={wallpaper.preview_url}
+        src={imgSrc}
         alt={wallpaper.name}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"

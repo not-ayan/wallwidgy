@@ -39,3 +39,15 @@ export function shouldDisableBlurEffects(): boolean {
   // Return true if any conditions suggest we should disable blur
   return (lowMemory && isMobile) || isOldBrowser || (limitedCores && isMobile) || !supportsBackdropFilter;
 }
+
+/**
+ * Converts a jsDelivr GitHub CDN URL (`https://cdn.jsdelivr.net/gh/<owner>/<repo>@<ref>/<path>`)
+ * into a direct `raw.githubusercontent.com` fallback URL, or returns null if not applicable.
+ */
+export function getCdnFallbackUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const match = url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/);
+  if (!match) return null;
+  const [, repo, ref, path] = match;
+  return `https://raw.githubusercontent.com/${repo}/${ref}/${path}`;
+}

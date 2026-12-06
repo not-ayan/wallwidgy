@@ -12,6 +12,7 @@ import {
   getDisplayDownloadCount,
   formatDownloadCount,
 } from '../lib/ui-state-helpers'
+import { getCdnFallbackUrl } from '../lib/utils'
 
 const CATALOG = [
   { sha: 'a.png', name: 'a.png', platform: 'Desktop', category: '#anime', colors: ['blue'] },
@@ -130,4 +131,21 @@ test('Popular tab: buildDownloadCountMap and popular sorting order', () => {
   assert.ok(rankedCounts[1] >= rankedCounts[2])
   assert.ok(rankedCounts[2] >= rankedCounts[3])
   assert.ok(rankedCounts[3] >= 15)
+})
+
+test('getCdnFallbackUrl maps jsDelivr GitHub URLs to raw.githubusercontent.com and ignores others', () => {
+  assert.equal(
+    getCdnFallbackUrl('https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/glitch-cat-art.webp'),
+    'https://raw.githubusercontent.com/not-ayan/storage/main/cache/glitch-cat-art.webp'
+  )
+  assert.equal(
+    getCdnFallbackUrl('https://cdn.jsdelivr.net/gh/not-ayan/storage@838eb86/cache/photo%20(1).webp'),
+    'https://raw.githubusercontent.com/not-ayan/storage/838eb86/cache/photo%20(1).webp'
+  )
+  assert.equal(
+    getCdnFallbackUrl('https://raw.githubusercontent.com/not-ayan/storage/main/cache/glitch-cat-art.webp'),
+    null
+  )
+  assert.equal(getCdnFallbackUrl(''), null)
+  assert.equal(getCdnFallbackUrl(null), null)
 })

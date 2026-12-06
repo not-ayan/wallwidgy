@@ -5,12 +5,14 @@ import Image from "next/image"
 import { useState as useStableState } from "react"
 import { getRawWallpaperIndex } from "@/lib/wallpaper-store"
 import { createLatestRequestGuard, findIndexItemForWallpaper } from "@/lib/ui-state-helpers"
-// StableImageComponent: robust image loader with error UI
+// StableImageComponent: robust image loader with CDN fallback and error UI
 function StableImageComponent({ src, alt, on404, ...props }: { src: string; alt: string; on404?: () => void; [key: string]: any }) {
+  const [imgSrc, setImgSrc] = useStableState(src);
   const [error, setError] = useStableState(false);
   const [loading, setLoading] = useStableState(true);
 
   useEffect(() => {
+    setImgSrc(src);
     setError(false);
     setLoading(true);
   }, [src]);
@@ -22,13 +24,18 @@ function StableImageComponent({ src, alt, on404, ...props }: { src: string; alt:
 
   return (
     <Image
-      src={src}
+      src={imgSrc}
       alt={alt}
       fill
       loading="lazy"
       decoding="async"
       unoptimized={true}
       onError={async (e: any) => {
+        const fallback = getCdnFallbackUrl(imgSrc);
+        if (fallback && fallback !== imgSrc) {
+          setImgSrc(fallback);
+          return;
+        }
         // Try to detect 404 (Not Found) and skip rendering
         if (e?.target?.src) {
           try {
@@ -54,7 +61,7 @@ function StableImageComponent({ src, alt, on404, ...props }: { src: string; alt:
 }
 import { RefreshCw, Images, X } from "lucide-react"
 import { Wallpaper } from "./WallpaperModal"
-import { shouldDisableBlurEffects } from "@/lib/utils"
+import { shouldDisableBlurEffects, getCdnFallbackUrl } from "@/lib/utils"
 import { useBackHandler } from "@/hooks/use-back-handler"
 
 interface SimilarWallpapersProps {

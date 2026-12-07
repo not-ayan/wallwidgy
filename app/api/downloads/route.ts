@@ -121,10 +121,17 @@ export async function GET(request: Request) {
 
     try {
       const { results } = await db.prepare(selectSql).bind(limit).all()
-      return NextResponse.json({
-        success: true,
-        wallpapers: results || [],
-      })
+      return NextResponse.json(
+        {
+          success: true,
+          wallpapers: results || [],
+        },
+        {
+          headers: {
+            'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
+          },
+        }
+      )
     } catch (queryErr: any) {
       const msg = String(queryErr?.message || '')
       if (msg.includes('no such table')) {

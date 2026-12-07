@@ -47,12 +47,28 @@ const COLOR_MAP: Record<string, string> = {
   indigo: '#4B0082',
 }
 
+export interface SearchableWallpaperItem {
+  wallpaper: {
+    sha: string
+    name: string
+    download_url: string
+    preview_url: string
+    resolution: string
+    platform: "Desktop" | "Mobile"
+    width: number
+    height: number
+  }
+  hasData: boolean
+  searchBlob: string
+}
+
 // Module-level in-memory singletons to prevent redundant network requests and CPU cycles
 let rawDataCache: any[] | null = null
 let rawDataPromise: Promise<any[]> | null = null
 let parsedWallpapersCache: Wallpaper[] | null = null
 let derivedColorsCache: AvailableColor[] | null = null
 let parsedPromise: Promise<{ wallpapers: Wallpaper[]; availableColors: AvailableColor[] }> | null = null
+let searchableCache: SearchableWallpaperItem[] | null = null
 
 const SESSION_CACHE_KEY = 'wallwidgy_raw_index_v1'
 const SESSION_CACHE_TIMESTAMP_KEY = 'wallwidgy_raw_index_timestamp_v1'
@@ -64,6 +80,7 @@ export function resetWallpaperStoreCache() {
   parsedWallpapersCache = null
   derivedColorsCache = null
   parsedPromise = null
+  searchableCache = null
 }
 
 /**
@@ -186,35 +203,43 @@ export async function getParsedWallpapers(): Promise<{
 
       const uniqueColors = new Set<string>()
 
-      const wallpapers: Wallpaper[] = rawData.map((item: any) => {
+      const sortable = rawData.map((item: any) => {
         const primaryColors = item.data?.primary_colors
         const secondaryColors = item.data?.secondary_colors
         const colorsList: string[] = []
 
         const processColorVal = (val: any) => {
           if (Array.isArray(val)) {
-            val.forEach((c) => {
+            for (let i = 0; i < val.length; i++) {
+              const c = val[i]
               if (c && typeof c === 'string') {
                 const cleaned = c.toLowerCase().trim()
-                colorsList.push(cleaned)
-                uniqueColors.add(cleaned)
+                if (cleaned) {
+                  colorsList.push(cleaned)
+                  uniqueColors.add(cleaned)
+                }
               }
-            })
+            }
           } else if (typeof val === 'string') {
-            val.split(/[\s,]+/).forEach((c) => {
-              if (c) {
-                const cleaned = c.toLowerCase().trim()
+            const parts = val.split(/[\s,]+/)
+            for (let i = 0; i < parts.length; i++) {
+              const cleaned = parts[i].toLowerCase().trim()
+              if (cleaned) {
                 colorsList.push(cleaned)
                 uniqueColors.add(cleaned)
               }
-            })
+            }
           }
         }
 
         processColorVal(primaryColors)
         processColorVal(secondaryColors)
 
-        return {
+        const uploadDate = new Date(item.timestamp)
+        const timeMs = uploadDate.getTime() || 0
+        const dotIdx = typeof item.file_name === 'string' ? item.file_name.lastIndexOf('.') : -1
+
+        const wallpaper: Wallpaper = {
           sha: item.file_name,
           name: item.file_name,
           width: item.width,
@@ -224,15 +249,18 @@ export async function getParsedWallpapers(): Promise<{
           resolution: item.resolution,
           tag: item.orientation,
           platform: item.orientation,
-          uploadDate: new Date(item.timestamp),
-          format: item.file_name.split('.').pop() || 'unknown',
+          uploadDate,
+          format: dotIdx >= 0 ? item.file_name.slice(dotIdx + 1) : 'unknown',
           category: item.category,
           colors: colorsList,
         }
+
+        return { wallpaper, timeMs }
       })
 
-      // Sort newest first
-      wallpapers.sort((a, b) => b.uploadDate.getTime() - a.uploadDate.getTime())
+      // Sort newest first using precomputed numeric timestamp
+      sortable.sort((a, b) => b.timeMs - a.timeMs)
+      const wallpapers = sortable.map((entry) => entry.wallpaper)
 
       const derivedColors: AvailableColor[] = Array.from(uniqueColors).map((color) => ({
         name: color,
@@ -249,4 +277,74 @@ export async function getParsedWallpapers(): Promise<{
   })()
 
   return parsedPromise
+}
+
+/**
+ * Returns a pre-indexed list for instant client-side search without per-keystroke allocations.
+ */
+export async function getSearchableWallpapers(): Promise<SearchableWallpaperItem[]> {
+  if (searchableCache && searchableCache.length > 0) {
+    return searchableCache
+  }
+
+  const rawData = await getRawWallpaperIndex()
+  if (!Array.isArray(rawData) || rawData.length === 0) {
+    return []
+  }
+
+  const entries: SearchableWallpaperItem[] = new Array(rawData.length)
+  for (let i = 0; i < rawData.length; i++) {
+    const item = rawData[i]
+    const mainFileName = item.file_main_name || `${item.file_name}.png`
+    const cacheFileName = item.file_cache_name || `${item.file_name}.webp`
+    const d = item.data
+
+    let searchBlob = ''
+    if (d) {
+      const parts: string[] = [
+        item.file_name || '',
+        item.file_main_name || '',
+        d.art_style || '',
+        d.series || '',
+        d.category || '',
+        d.mood || '',
+        d.technique || '',
+        d.color_palette || '',
+        d.scene_description || '',
+      ]
+      for (const arr of [
+        d.character_names,
+        d.primary_colors,
+        d.secondary_colors,
+        d.tags,
+        d.objects,
+        d.textures,
+      ]) {
+        if (Array.isArray(arr)) {
+          for (let j = 0; j < arr.length; j++) {
+            if (typeof arr[j] === 'string') parts.push(arr[j])
+          }
+        }
+      }
+      searchBlob = parts.join('\n').toLowerCase()
+    }
+
+    entries[i] = {
+      wallpaper: {
+        sha: item.file_name,
+        name: mainFileName,
+        download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainFileName}`,
+        preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cacheFileName}`,
+        resolution: item.resolution || `${item.width}x${item.height}`,
+        platform: item.orientation === 'Mobile' ? 'Mobile' : 'Desktop',
+        width: item.width,
+        height: item.height,
+      },
+      hasData: Boolean(d),
+      searchBlob,
+    }
+  }
+
+  searchableCache = entries
+  return entries
 }

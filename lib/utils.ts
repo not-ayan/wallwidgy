@@ -5,12 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+let cachedDisableBlurEffects: boolean | null = null;
+
 /**
  * Detects if the current device might have limited GPU capabilities
  * where blur effects could cause performance issues
  */
 export function shouldDisableBlurEffects(): boolean {
   if (typeof window === 'undefined') return false;
+  if (cachedDisableBlurEffects !== null) return cachedDisableBlurEffects;
   
   // Check for low memory devices (common indicator of limited GPU)
   const lowMemory = (navigator as any).deviceMemory !== undefined && (navigator as any).deviceMemory < 4;
@@ -37,7 +40,8 @@ export function shouldDisableBlurEffects(): boolean {
   }
   
   // Return true if any conditions suggest we should disable blur
-  return (lowMemory && isMobile) || isOldBrowser || (limitedCores && isMobile) || !supportsBackdropFilter;
+  cachedDisableBlurEffects = (lowMemory && isMobile) || isOldBrowser || (limitedCores && isMobile) || !supportsBackdropFilter;
+  return cachedDisableBlurEffects;
 }
 
 /**

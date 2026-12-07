@@ -1,7 +1,8 @@
 "use client"
 
-import React, { useState, useEffect, useRef, useCallback } from "react"
+import React, { useState, useEffect, useRef, useCallback, useMemo, startTransition } from "react"
 import Image from "next/image"
+import dynamic from "next/dynamic"
 import {
   Download,
   Heart,
@@ -21,7 +22,6 @@ import {
   X,
   Trash2,
 } from "lucide-react"
-import WallpaperModal from "./WallpaperModal"
 import NativeAdBanner from "./NativeAdBanner"
 import Masonry from "react-masonry-css"
 import { useFavorites } from "@/hooks/use-favorites"
@@ -38,6 +38,10 @@ import {
 } from "@/lib/ui-state-helpers"
 import { showSakugaToast } from "@/lib/toast"
 import { getCdnFallbackUrl } from "@/lib/utils"
+
+const preloadWallpaperModal = () => import("./WallpaperModal")
+const WallpaperModal = dynamic(preloadWallpaperModal, { ssr: false })
+const handlePreloadModal = () => { void preloadWallpaperModal() }
 
 interface WallpaperFile {
   file_name: string;
@@ -74,6 +78,19 @@ interface WallpaperGridProps {
   hideBottomFilter?: boolean; // When true, hides the fixed bottom filter pill
 }
 
+const CATEGORY_BREAKPOINTS: { [key: string]: number } = {
+  default: 3,
+  '1100': 2,
+  '700': 1,
+}
+
+const DEFAULT_BREAKPOINTS: { [key: string]: number } = {
+  default: 4,
+  '1400': 3,
+  '1100': 2,
+  '700': 1,
+}
+
 const CATEGORY_LIST = [
   { id: "abstract", name: "Abstract", icon: Atom },
   { id: "anime", name: "Anime", icon: Film },
@@ -102,11 +119,10 @@ const getResolvedDownloadCount = (
   return 0
 }
 
-const StableImageComponent = React.memo(({ wallpaper, index }: { wallpaper: Wallpaper; index: number }) => {
+const StableImageComponent = React.memo(({ wallpaper, index, isMobile }: { wallpaper: Wallpaper; index: number; isMobile: boolean }) => {
   const [imgSrc, setImgSrc] = useState(wallpaper.preview_url);
   const [error, setError] = useState(false);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
 
   // Reset image source and state if preview_url changes
   useEffect(() => {
@@ -149,24 +165,233 @@ const StableImageComponent = React.memo(({ wallpaper, index }: { wallpaper: Wall
         alt={wallpaper.name}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
-        className={`object-cover will-change-transform ${isImageLoaded ? 'opacity-100 transition-opacity' : 'opacity-0'} ${!isMobile ? 'group-hover:scale-[1.02] transition-transform duration-300' : ''}`}
+        className={`object-cover ${isImageLoaded ? 'opacity-100 transition-opacity' : 'opacity-0'} ${!isMobile ? 'group-hover:scale-[1.02] transition-transform duration-300' : ''}`}
         priority={index < 4}
+        fetchPriority={index < 4 ? "high" : undefined}
         quality={isMobile ? 65 : 75}
         loading={index < 8 ? "eager" : "lazy"}
         decoding="async"
         onLoad={() => setIsImageLoaded(true)}
         onError={handleImageError}
-        blurDataURL="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALiAgADIAMAAxADb/2wBDABQODxIPDRQSEBIXFRQdHx4eHRoaHSQtJSEkLzYvLy0vLzYvLy8vLy8vLy8vLy8vLz/2wBDAR0dHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eHR4eLz/wAARCAAIAAoDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k="
         unoptimized={true}
       />
     </>
   );
 }, (prevProps, nextProps) => {
-  // Only re-render if the wallpaper sha changes
-  return prevProps.wallpaper.sha === nextProps.wallpaper.sha;
+  return (
+    prevProps.wallpaper.sha === nextProps.wallpaper.sha &&
+    prevProps.isMobile === nextProps.isMobile &&
+    (prevProps.index < 8) === (nextProps.index < 8)
+  );
 });
 
 StableImageComponent.displayName = 'StableImageComponent';
+
+interface WallpaperCardProps {
+  wallpaper: Wallpaper;
+  index: number;
+  mode: "masonry" | "grid";
+  isMobile: boolean;
+  isSelected: boolean;
+  isFav: boolean;
+  downloadCount: number;
+  isPortraitAspect: boolean;
+  loadMoreSize: number;
+  initialLoadSize: number;
+  onToggleSelect: (sha: string) => void;
+  onFavorite: (wallpaper: Wallpaper) => void;
+  onShare: (wallpaper: Wallpaper) => void;
+  onOpenModal: (wallpaper: Wallpaper) => void;
+}
+
+const WallpaperCard = React.memo(({
+  wallpaper,
+  index,
+  mode,
+  isMobile,
+  isSelected,
+  isFav,
+  downloadCount,
+  isPortraitAspect,
+  loadMoreSize,
+  initialLoadSize,
+  onToggleSelect,
+  onFavorite,
+  onShare,
+  onOpenModal,
+}: WallpaperCardProps) => {
+  const batchIndex = index % loadMoreSize;
+  const isNewlyLoaded = index >= initialLoadSize;
+  const cappedDelay = isNewlyLoaded
+    ? `${Math.min(batchIndex, 8) * (isMobile ? 5 : 15)}ms`
+    : `${Math.min(index, 8) * (isMobile ? 10 : 20)}ms`;
+
+  return (
+    <div
+      className={`${mode === "masonry" ? "mb-4 sm:mb-6" : ""} ${index >= 8 ? "wallpaper-card-deferred" : ""}`}
+      style={{
+        animationName: isMobile ? 'fadeInUpMobile' : 'fadeInUp',
+        animationDuration: isMobile ? '0.2s' : '0.35s',
+        animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+        animationFillMode: 'both',
+        animationDelay: cappedDelay,
+      }}
+      onMouseEnter={handlePreloadModal}
+    >
+      <div
+        className={`group relative ${
+          isPortraitAspect ? 'aspect-[9/16]' : 'aspect-[3/2]'
+        } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
+        style={{ contain: "layout style paint" }}
+      >
+        <StableImageComponent wallpaper={wallpaper} index={index} isMobile={isMobile} />
+
+        {/* Enhanced gradient overlay */}
+        <div
+          className="absolute inset-0 transition-opacity duration-300 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100"
+          style={{
+            background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
+          }}
+        />
+
+        {/* Clickable area for modal - only active on desktop */}
+        <div
+          className="absolute inset-0 cursor-pointer hidden sm:block"
+          onClick={(e) => {
+            e.preventDefault();
+            onOpenModal(wallpaper);
+          }}
+        />
+
+        {/* Content with enhanced animations */}
+        <div className="absolute inset-0 flex flex-col justify-end p-5 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100 transition-all duration-300 group-hover:translate-y-0 pointer-events-none">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-[15px] font-medium text-white/90 transition-all duration-300 transform translate-y-1 group-hover:translate-y-0 truncate mr-2">
+              {wallpaper.name}
+            </h3>
+          </div>
+
+          {/* Action buttons */}
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                onToggleSelect(wallpaper.sha);
+                return false;
+              }}
+              className={`p-2 rounded-full ${
+                isSelected
+                  ? "bg-[#EDEDED] text-black"
+                  : "bg-black/60 text-white hover:bg-black/70"
+              } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
+            >
+              <Download className="w-4 h-4" />
+            </button>
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                onFavorite(wallpaper);
+                return false;
+              }}
+              className={`p-2 rounded-full ${
+                isFav
+                  ? "bg-black/60 text-rose-400"
+                  : "bg-black/60 text-white hover:bg-black/70"
+              } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
+              style={{ transitionDelay: isMobile ? '0ms' : '50ms' }}
+            >
+              <Heart className={`w-4 h-4 ${isFav ? "fill-rose-400" : ""}`} />
+            </button>
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                onShare(wallpaper);
+              }}
+              className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
+              style={{ transitionDelay: isMobile ? '0ms' : '100ms' }}
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                onOpenModal(wallpaper);
+              }}
+              className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
+              style={{ transitionDelay: isMobile ? '0ms' : '150ms' }}
+            >
+              <Expand className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Badges */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+          <div className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 group-hover:shadow-lg">
+            {wallpaper.resolution}
+          </div>
+          {downloadCount > 0 && (
+            <div className="flex items-center gap-1 bg-black/75 backdrop-blur-md text-white/90 border border-white/10 px-2 py-1 rounded-full text-xs font-mono shadow-sm">
+              <Download className="w-3 h-3 text-white/70" />
+              <span>{formatDownloadCount(downloadCount)}</span>
+            </div>
+          )}
+        </div>
+        <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+          <div className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 group-hover:bg-white/20">
+            {wallpaper.tag}
+          </div>
+        </div>
+
+        {/* Simplified highlight border */}
+        <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none"></div>
+      </div>
+    </div>
+  );
+});
+
+WallpaperCard.displayName = 'WallpaperCard';
+
+async function triggerWallpaperBlobDownload(wallpaper: Wallpaper): Promise<{ fileName: string; fileExtension: string }> {
+  const response = await fetch(wallpaper.download_url);
+  if (!response.ok) throw new Error('Failed to download');
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+
+  let fileExtension = wallpaper.download_url.split('.').pop()?.toLowerCase() || '';
+  fileExtension = fileExtension.split('?')[0];
+
+  if (!fileExtension || fileExtension.length > 4) {
+    const contentType = response.headers.get('Content-Type') || '';
+    if (contentType.includes('png')) {
+      fileExtension = 'png';
+    } else if (contentType.includes('jpeg') || contentType.includes('jpg')) {
+      fileExtension = 'jpg';
+    } else if (contentType.includes('webp')) {
+      fileExtension = 'webp';
+    } else {
+      fileExtension = 'jpg';
+    }
+  }
+
+  const fileName = wallpaper.name.includes('.') ? wallpaper.name : `${wallpaper.name}.${fileExtension}`;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
+  return { fileName, fileExtension };
+}
 
 export default function WallpaperGrid({
   wallpapers: favoriteIds,
@@ -178,21 +403,13 @@ export default function WallpaperGrid({
 }: WallpaperGridProps) {
   const [wallpapersState, setWallpapersState] = useState<Wallpaper[]>([])
   const [selectedWallpapers, setSelectedWallpapers] = useState<string[]>([])
-  const { favorites, toggleFavorite, isFavorite, isLoading: favoritesLoading, clearAllFavorites } = useFavorites()
+  const { toggleFavorite, isFavorite, clearAllFavorites } = useFavorites()
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null)
-  const [retryCount, setRetryCount] = useState(0)
   const [filter, setFilter] = useState<"all" | "desktop" | "mobile">("all")
-  const [selectedIndex, setSelectedIndex] = useState<number>(-1)
-  const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set())
-  const [availableColors, setAvailableColors] = useState<any[]>([])
-  const [currentPage, setCurrentPage] = useState(1)
-  const [clickCount, setClickCount] = useState(0)
-  const [clickTimeout, setClickTimeout] = useState<NodeJS.Timeout | null>(null)
   const [displayedWallpapers, setDisplayedWallpapers] = useState<Wallpaper[]>([])
   const [hasMore, setHasMore] = useState(true)
-  const [page, setPage] = useState(1)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const initialLoadSize = 40
   const loadMoreSize = 20
@@ -200,6 +417,7 @@ export default function WallpaperGrid({
   const [isDownloading, setIsDownloading] = useState(false);
   const activeDownloadsRef = useRef(0);
   const fetchGuardRef = useRef(createLatestRequestGuard());
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [downloadInfo, setDownloadInfo] = useState({ fileName: "", fileType: "" });
   const [layoutMode, setLayoutMode] = useState<"masonry" | "grid">("masonry");
   const [isMobileDevice, setIsMobileDevice] = useState(false);
@@ -213,6 +431,12 @@ export default function WallpaperGrid({
   const [selectedCategories, setSelectedCategories] = useState<string[]>(
     categoryFilter && categoryFilter !== 'popular' ? [categoryFilter] : []
   )
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (categoryFilter) {
@@ -243,7 +467,7 @@ export default function WallpaperGrid({
     }
   }, [isPopular])
 
-  const getFilteredWallpapers = useCallback(() => {
+  const filteredWallpapers = useMemo(() => {
     return filterWallpapersList(wallpapersState, {
       favoriteIds,
       platformFilter: filter,
@@ -254,28 +478,45 @@ export default function WallpaperGrid({
     });
   }, [wallpapersState, filter, selectedCategories, colorFilter, favoriteIds, isPopular, popularDownloadCounts]);
 
-  useEffect(() => {
-    const filtered = getFilteredWallpapers();
-    setDisplayedWallpapers(filtered.slice(0, initialLoadSize));
-    setHasMore(filtered.length > initialLoadSize);
-  }, [selectedCategories, filter, wallpapersState, getFilteredWallpapers, isPopular]);
+  const wallpaperBySha = useMemo(() => {
+    const map = new Map<string, Wallpaper>();
+    for (let i = 0; i < wallpapersState.length; i++) {
+      map.set(wallpapersState[i].sha, wallpapersState[i]);
+    }
+    return map;
+  }, [wallpapersState]);
+
+  const selectedWallpaperSet = useMemo(() => new Set(selectedWallpapers), [selectedWallpapers]);
 
   useEffect(() => {
-    const filtered = getFilteredWallpapers();
-    setHasMore(displayedWallpapers.length < filtered.length);
-  }, [displayedWallpapers.length, getFilteredWallpapers]);
+    setDisplayedWallpapers(filteredWallpapers.slice(0, initialLoadSize));
+    setHasMore(filteredWallpapers.length > initialLoadSize);
+  }, [filteredWallpapers]);
 
-  // Auto-select layout based on device type
+  // Auto-select layout based on device type (rAF-throttled)
   useEffect(() => {
+    let rafId = 0;
     const checkDeviceType = () => {
+      rafId = 0;
       const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-      setIsMobileDevice(isMobile);
-      setLayoutMode(isMobile ? "grid" : "masonry");
+      setIsMobileDevice((prev) => (prev === isMobile ? prev : isMobile));
+      setLayoutMode((prev) => {
+        const next = isMobile ? "grid" : "masonry";
+        return prev === next ? prev : next;
+      });
+    };
+
+    const scheduleResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(checkDeviceType);
     };
 
     checkDeviceType();
-    window.addEventListener("resize", checkDeviceType);
-    return () => window.removeEventListener("resize", checkDeviceType);
+    window.addEventListener("resize", scheduleResize, { passive: true });
+    return () => {
+      window.removeEventListener("resize", scheduleResize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   // Define this function higher up in the component
@@ -293,23 +534,25 @@ export default function WallpaperGrid({
   const loadMoreWallpapers = useCallback(() => {
     if (isLoading || !hasMore) return;
 
-    const filteredWallpapers = getFilteredWallpapers();
-
     setDisplayedWallpapers((prev) => {
-      const { next } = appendPaginationSlice(prev, filteredWallpapers, loadMoreSize);
+      const { next, hasMore: nextHasMore } = appendPaginationSlice(prev, filteredWallpapers, loadMoreSize);
+      setHasMore(nextHasMore);
       return next;
     });
-  }, [getFilteredWallpapers, isLoading, hasMore, loadMoreSize]);
+  }, [filteredWallpapers, isLoading, hasMore, loadMoreSize]);
 
-  // Update the useEffect for loading more wallpapers
+  const loadMoreFnRef = useRef(loadMoreWallpapers);
+  loadMoreFnRef.current = loadMoreWallpapers;
+
+  // Keep a single persistent IntersectionObserver while loadMoreRef is mounted
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target) return;
+    if (!target || !hasMore || isLoading) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore && !isLoading) {
-          loadMoreWallpapers();
+        if (entries[0]?.isIntersecting) {
+          loadMoreFnRef.current();
         }
       },
       { threshold: 0.1, rootMargin: '200px' }
@@ -320,11 +563,7 @@ export default function WallpaperGrid({
     return () => {
       observer.disconnect();
     };
-  }, [hasMore, isLoading, loadMoreWallpapers]);
-
-  const fetchAvailableColors = useCallback(async () => {
-    // Consolidated into fetchWallpapers client-side
-  }, [])
+  }, [hasMore, isLoading]);
 
   const fetchWallpapers = useCallback(
     async () => {
@@ -333,18 +572,16 @@ export default function WallpaperGrid({
         setIsLoading(true)
         setError(null)
 
-        const { wallpapers, availableColors } = await getParsedWallpapers()
+        const { wallpapers } = await getParsedWallpapers()
         if (!fetchGuardRef.current.isCurrent(requestId)) return
 
-        setAvailableColors(availableColors)
-
-        let filteredWallpapers = wallpapers
+        let nextWallpapers = wallpapers
         // Apply category filter prop if provided
         if (categoryFilter) {
-          filteredWallpapers = filteredWallpapers.filter(wallpaper => wallpaper.category === categoryFilter)
+          nextWallpapers = wallpapers.filter(wallpaper => wallpaper.category === categoryFilter)
         }
 
-        setWallpapersState(filteredWallpapers)
+        setWallpapersState(nextWallpapers)
       } catch (err: any) {
         if (!fetchGuardRef.current.isCurrent(requestId)) return
         setError(err?.message || "Failed to load wallpapers")
@@ -362,20 +599,20 @@ export default function WallpaperGrid({
     fetchWallpapers()
   }, [fetchWallpapers])
 
-  const handleFavorite = (wallpaper: Wallpaper) => {
+  const handleFavorite = useCallback((wallpaper: Wallpaper) => {
     toggleFavorite(wallpaper.sha)
-  };
+  }, [toggleFavorite]);
 
   const handleFilterChange = useCallback((newFilter: "all" | "desktop" | "mobile") => {
-    setFilter(newFilter);
-    // Auto-switch to masonry layout when mobile filter is selected
-    if (newFilter === "mobile") {
-      setLayoutMode("masonry");
-    } else {
-      // Revert to the default layout for the device type when switching back
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-      setLayoutMode(isMobile ? "grid" : "masonry");
-    }
+    startTransition(() => {
+      setFilter(newFilter);
+      if (newFilter === "mobile") {
+        setLayoutMode("masonry");
+      } else {
+        const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+        setLayoutMode(isMobile ? "grid" : "masonry");
+      }
+    });
   }, []);
 
   const showNotification = useCallback((message: string) => {
@@ -384,31 +621,18 @@ export default function WallpaperGrid({
 
   const handleDownloadAllFavorites = useCallback(async () => {
     if (isDownloading) return
-    const allFavorites = getFilteredWallpapers()
-    if (allFavorites.length === 0) {
+    if (filteredWallpapers.length === 0) {
       showNotification("No favorites to download")
       return
     }
     activeDownloadsRef.current += 1
     setIsDownloading(true)
-    showNotification(`Downloading ${allFavorites.length} favorite${allFavorites.length === 1 ? '' : 's'}...`)
+    showNotification(`Downloading ${filteredWallpapers.length} favorite${filteredWallpapers.length === 1 ? '' : 's'}...`)
     try {
-      for (const wallpaper of allFavorites) {
+      for (const wallpaper of filteredWallpapers) {
         try {
           trackDownload(wallpaper)
-          const response = await fetch(wallpaper.download_url)
-          if (!response.ok) throw new Error('Failed to download')
-          const blob = await response.blob()
-          const url = window.URL.createObjectURL(blob)
-          const link = document.createElement("a")
-          link.href = url
-          const fileExtension = wallpaper.download_url.split('.').pop()?.toLowerCase() || 'jpg'
-          const fileName = wallpaper.name.includes('.') ? wallpaper.name : `${wallpaper.name}.${fileExtension}`
-          link.download = fileName
-          document.body.appendChild(link)
-          link.click()
-          document.body.removeChild(link)
-          window.URL.revokeObjectURL(url)
+          await triggerWallpaperBlobDownload(wallpaper)
         } catch (error) {
           console.error(`Error downloading ${wallpaper.name}:`, error)
           showNotification(`Failed to download ${wallpaper.name}`)
@@ -418,7 +642,7 @@ export default function WallpaperGrid({
       activeDownloadsRef.current = Math.max(0, activeDownloadsRef.current - 1)
       setIsDownloading(activeDownloadsRef.current > 0)
     }
-  }, [getFilteredWallpapers, isDownloading, showNotification])
+  }, [filteredWallpapers, isDownloading, showNotification])
 
   const handleClearAllFavorites = useCallback(() => {
     if (typeof window !== "undefined" && window.confirm("Are you sure you want to remove all saved favorites?")) {
@@ -434,8 +658,9 @@ export default function WallpaperGrid({
     showNotification(`Your wallpapers are now downloading...`);
 
     try {
-      for (const sha of selectedWallpapers) {
-        const wallpaper = wallpapersState.find((w) => w.sha === sha)
+      for (let i = 0; i < selectedWallpapers.length; i++) {
+        const sha = selectedWallpapers[i];
+        const wallpaper = wallpaperBySha.get(sha);
         if (wallpaper) {
           try {
             trackDownload(wallpaper)
@@ -446,46 +671,16 @@ export default function WallpaperGrid({
               if (wallpaper.name) next.set(wallpaper.name, count)
               return next
             })
-            const response = await fetch(wallpaper.download_url)
-            if (!response.ok) throw new Error('Failed to download')
-            const blob = await response.blob()
-            const url = window.URL.createObjectURL(blob)
-            const link = document.createElement("a")
-            link.href = url
+            const { fileName, fileExtension } = await triggerWallpaperBlobDownload(wallpaper);
 
-            // Extract file extension from the URL or Content-Type
-            let fileExtension = wallpaper.download_url.split('.').pop()?.toLowerCase() || ''
-            fileExtension = fileExtension.split('?')[0]
-
-            if (!fileExtension || fileExtension.length > 4) {
-              const contentType = response.headers.get('Content-Type') || ''
-              if (contentType.includes('png')) {
-                fileExtension = 'png'
-              } else if (contentType.includes('jpeg') || contentType.includes('jpg')) {
-                fileExtension = 'jpg'
-              } else if (contentType.includes('webp')) {
-                fileExtension = 'webp'
-              } else {
-                fileExtension = 'jpg'
-              }
-            }
-
-            const fileName = wallpaper.name.includes('.') ?
-              wallpaper.name : `${wallpaper.name}.${fileExtension}`
-
-            link.download = fileName
-            document.body.appendChild(link)
-            link.click()
-            document.body.removeChild(link)
-            window.URL.revokeObjectURL(url)
-
-            if (selectedWallpapers.indexOf(sha) === 0) {
+            if (i === 0) {
               setDownloadInfo({
                 fileName: selectedWallpapers.length > 1 ? `${fileName} and ${selectedWallpapers.length - 1} more` : fileName,
                 fileType: fileExtension.toUpperCase()
               });
               setShowDownloadConfirmation(true);
-              setTimeout(() => {
+              if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+              confirmTimerRef.current = setTimeout(() => {
                 setShowDownloadConfirmation(false);
               }, 3000);
             }
@@ -500,7 +695,7 @@ export default function WallpaperGrid({
       activeDownloadsRef.current = Math.max(0, activeDownloadsRef.current - 1);
       setIsDownloading(activeDownloadsRef.current > 0);
     }
-  }, [selectedWallpapers, wallpapersState, showNotification]);
+  }, [selectedWallpapers, wallpaperBySha, showNotification]);
 
   const handleDownload = useCallback(async (wallpaper: Wallpaper) => {
     activeDownloadsRef.current += 1;
@@ -517,37 +712,7 @@ export default function WallpaperGrid({
         if (wallpaper.name) next.set(wallpaper.name, count)
         return next
       })
-      const response = await fetch(wallpaper.download_url)
-      if (!response.ok) throw new Error('Failed to download')
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement("a")
-      link.href = url
-
-      let fileExtension = wallpaper.download_url.split('.').pop()?.toLowerCase() || ''
-      fileExtension = fileExtension.split('?')[0]
-
-      if (!fileExtension || fileExtension.length > 4) {
-        const contentType = response.headers.get('Content-Type') || ''
-        if (contentType.includes('png')) {
-          fileExtension = 'png'
-        } else if (contentType.includes('jpeg') || contentType.includes('jpg')) {
-          fileExtension = 'jpg'
-        } else if (contentType.includes('webp')) {
-          fileExtension = 'webp'
-        } else {
-          fileExtension = 'jpg'
-        }
-      }
-
-      const fileName = wallpaper.name.includes('.') ?
-        wallpaper.name : `${wallpaper.name}.${fileExtension}`
-
-      link.download = fileName
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      window.URL.revokeObjectURL(url)
+      const { fileName, fileExtension } = await triggerWallpaperBlobDownload(wallpaper);
 
       setDownloadInfo({
         fileName: fileName,
@@ -555,7 +720,8 @@ export default function WallpaperGrid({
       });
       setShowDownloadConfirmation(true);
 
-      setTimeout(() => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => {
         setShowDownloadConfirmation(false);
       }, 3000);
     } catch (error) {
@@ -568,7 +734,6 @@ export default function WallpaperGrid({
   }, [showNotification])
 
   const handleRetry = useCallback(() => {
-    setRetryCount((prev) => prev + 1);
     fetchWallpapers();
   }, [fetchWallpapers]);
 
@@ -598,20 +763,32 @@ export default function WallpaperGrid({
 
   const handleOpenModal = useCallback((wallpaper: Wallpaper) => {
     setSelectedWallpaper(wallpaper);
-    const index = wallpapersState.findIndex(w => w.sha === wallpaper.sha);
-    setSelectedIndex(index);
-  }, [wallpapersState]);
+  }, []);
 
-  const handleClick = useCallback((wallpaper: Wallpaper, isDoubleClick: boolean) => {
-    if (isDoubleClick) {
-      handleDownload(wallpaper);
-    } else {
-      handleOpenModal(wallpaper);
-    }
-  }, [handleDownload, handleOpenModal]);
+  const handleClearCategories = useCallback(() => {
+    startTransition(() => {
+      setSelectedCategories([]);
+      setIsPopular(false);
+    });
+  }, []);
+
+  const handleTogglePopular = useCallback(() => {
+    startTransition(() => {
+      setIsPopular((prev) => !prev);
+      setSelectedCategories([]);
+    });
+  }, []);
+
+  const handleToggleCategory = useCallback((categoryTag: string) => {
+    startTransition(() => {
+      setIsPopular(false);
+      setSelectedCategories((prev) =>
+        prev.includes(categoryTag) ? prev.filter((t) => t !== categoryTag) : [...prev, categoryTag]
+      );
+    });
+  }, []);
 
   const handlePreviousWallpaper = useCallback(() => {
-    const filteredWallpapers = getFilteredWallpapers();
     let currentFilteredIndex = filteredWallpapers.findIndex(w => w.sha === selectedWallpaper?.sha);
     let list = filteredWallpapers;
     if (currentFilteredIndex === -1 && wallpapersState.length > 0) {
@@ -620,15 +797,11 @@ export default function WallpaperGrid({
     }
 
     if (currentFilteredIndex > 0) {
-      const prevWallpaper = list[currentFilteredIndex - 1];
-      setSelectedWallpaper(prevWallpaper);
-      const fullIndex = wallpapersState.findIndex(w => w.sha === prevWallpaper.sha);
-      setSelectedIndex(fullIndex);
+      setSelectedWallpaper(list[currentFilteredIndex - 1]);
     }
-  }, [selectedWallpaper, getFilteredWallpapers, wallpapersState]);
+  }, [selectedWallpaper, filteredWallpapers, wallpapersState]);
 
   const handleNextWallpaper = useCallback(() => {
-    const filteredWallpapers = getFilteredWallpapers();
     let currentFilteredIndex = filteredWallpapers.findIndex(w => w.sha === selectedWallpaper?.sha);
     let list = filteredWallpapers;
     if (currentFilteredIndex === -1 && wallpapersState.length > 0) {
@@ -637,12 +810,30 @@ export default function WallpaperGrid({
     }
 
     if (currentFilteredIndex >= 0 && currentFilteredIndex < list.length - 1) {
-      const nextWallpaper = list[currentFilteredIndex + 1];
-      setSelectedWallpaper(nextWallpaper);
-      const fullIndex = wallpapersState.findIndex(w => w.sha === nextWallpaper.sha);
-      setSelectedIndex(fullIndex);
+      setSelectedWallpaper(list[currentFilteredIndex + 1]);
     }
-  }, [selectedWallpaper, getFilteredWallpapers, wallpapersState]);
+  }, [selectedWallpaper, filteredWallpapers, wallpapersState]);
+
+  const breakpointColumnsObj = categoryFilter ? CATEGORY_BREAKPOINTS : DEFAULT_BREAKPOINTS;
+
+  // Splice a Pinterest-style sponsored pin inside the Masonry/Grid items after ~2 scrolls
+  const adInsertIndex = isMobileDevice ? 4 : 9;
+  const shouldShowInFeedAd = !favoriteIds && !adHidden && displayedWallpapers.length > adInsertIndex;
+
+  type FeedItem =
+    | { kind: "wallpaper"; wallpaper: Wallpaper; index: number }
+    | { kind: "ad"; key: string };
+
+  const feedItems = useMemo<FeedItem[]>(() => {
+    const items: FeedItem[] = [];
+    for (let index = 0; index < displayedWallpapers.length; index++) {
+      if (shouldShowInFeedAd && index === adInsertIndex) {
+        items.push({ kind: "ad", key: "infeed-native-ad-0" });
+      }
+      items.push({ kind: "wallpaper", wallpaper: displayedWallpapers[index], index });
+    }
+    return items;
+  }, [displayedWallpapers, shouldShowInFeedAd, adInsertIndex]);
 
   if (isLoading) {
     return (
@@ -667,188 +858,25 @@ export default function WallpaperGrid({
     )
   }
 
-  const breakpointColumnsObj: { [key: string]: number } = categoryFilter ? {
-    default: 3,
-    '1100': 2,
-    '700': 1
-  } : {
-    default: 4,
-    '1400': 3,
-    '1100': 2,
-    '700': 1
-  }
-
-  // Replace the original ImageComponent with the stable one
-  const ImageComponent = StableImageComponent;
-
-  // Splice a Pinterest-style sponsored pin inside the Masonry/Grid items after ~2 scrolls
-  const adInsertIndex = isMobileDevice ? 4 : 9;
-  const shouldShowInFeedAd = !favoriteIds && !adHidden && displayedWallpapers.length > adInsertIndex;
-
-  type FeedItem =
-    | { kind: "wallpaper"; wallpaper: Wallpaper; index: number }
-    | { kind: "ad"; key: string };
-
-  const feedItems: FeedItem[] = [];
-  displayedWallpapers.forEach((wallpaper, index) => {
-    if (shouldShowInFeedAd && index === adInsertIndex) {
-      feedItems.push({ kind: "ad", key: "infeed-native-ad-0" });
-    }
-    feedItems.push({ kind: "wallpaper", wallpaper, index });
-  });
-
-  const renderWallpaperCard = (wallpaper: Wallpaper, index: number, mode: "masonry" | "grid") => {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const batchIndex = index % loadMoreSize;
-    const isNewlyLoaded = index >= initialLoadSize;
-    const downloadCount = isPopular
-      ? getResolvedDownloadCount(wallpaper, popularDownloadCounts, index)
-      : 0;
-    const isPortraitAspect = mode === "masonry"
-      ? wallpaper.platform === "Mobile"
-      : filter === "mobile";
-
-    return (
-      <div
-        key={wallpaper.sha}
-        className={mode === "masonry" ? "mb-4 sm:mb-6" : undefined}
-        style={{
-          animationName: isMobile ? 'fadeInUpMobile' : 'fadeInUp',
-          animationDuration: isMobile ? '0.2s' : '0.4s',
-          animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-          animationFillMode: 'both',
-          animationDelay: isNewlyLoaded ? `${isMobile ? batchIndex * 5 : batchIndex * 20}ms` : `${isMobile ? index * 10 : index * 30}ms`
-        }}
-      >
-        <div
-          className={`group relative ${
-            isPortraitAspect ? 'aspect-[9/16]' : 'aspect-[3/2]'
-          } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
-        >
-          <ImageComponent wallpaper={wallpaper} index={index} />
-
-          {/* Enhanced gradient overlay with smoother transition */}
-          <div
-            className="absolute inset-0 transition-opacity duration-300 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100"
-            style={{
-              background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
-              willChange: "opacity"
-            }}
-          />
-
-          {/* Clickable area for modal - only active on desktop */}
-          <div
-            className="absolute inset-0 cursor-pointer hidden sm:block"
-            onClick={(e) => {
-              e.preventDefault();
-              handleClick(wallpaper, false);
-            }}
-          />
-
-          {/* Content with enhanced animations - optimized for mobile */}
-          <div
-            className="absolute inset-0 flex flex-col justify-end p-5 opacity-0 group-hover:opacity-100 sm:group-hover:opacity-100 transition-all duration-300 group-hover:translate-y-0 pointer-events-none"
-            style={{ willChange: "opacity, transform" }}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[15px] font-medium text-white/90 transition-all duration-300 transform translate-y-1 group-hover:translate-y-0 truncate mr-2">
-                {wallpaper.name}
-              </h3>
-            </div>
-
-            {/* Action buttons with simplified animation */}
-            <div className="flex items-center gap-2 pointer-events-auto">
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.nativeEvent.stopImmediatePropagation();
-                  toggleWallpaperSelection(wallpaper.sha);
-                  return false;
-                }}
-                className={`p-2 rounded-full ${
-                  selectedWallpapers.includes(wallpaper.sha)
-                    ? "bg-[#EDEDED] text-black"
-                    : "bg-black/60 text-white hover:bg-black/70"
-                } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
-                style={{ transitionDelay: '0ms', willChange: "transform" }}
-              >
-                <Download className="w-4 h-4" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.nativeEvent.stopImmediatePropagation();
-                  handleFavorite(wallpaper);
-                  return false;
-                }}
-                className={`p-2 rounded-full ${
-                  isFavorite(wallpaper.sha)
-                    ? "bg-black/60 text-rose-400"
-                    : "bg-black/60 text-white hover:bg-black/70"
-                } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
-                style={{ transitionDelay: isMobile ? '0ms' : '50ms', willChange: "transform" }}
-              >
-                <Heart className={`w-4 h-4 ${isFavorite(wallpaper.sha) ? "fill-rose-400" : ""}`} />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.nativeEvent.stopImmediatePropagation();
-                  handleShare(wallpaper);
-                }}
-                className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                style={{ transitionDelay: isMobile ? '0ms' : '100ms', willChange: "transform" }}
-              >
-                <Share2 className="w-4 h-4" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.nativeEvent.stopImmediatePropagation();
-                  handleOpenModal(wallpaper);
-                }}
-                className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                style={{ transitionDelay: isMobile ? '0ms' : '150ms', willChange: "transform" }}
-              >
-                <Expand className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Badges */}
-          <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
-            <div
-              className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:shadow-lg"
-              style={{ willChange: "transform" }}
-            >
-              {wallpaper.resolution}
-            </div>
-            {downloadCount > 0 && (
-              <div className="flex items-center gap-1 bg-black/75 backdrop-blur-md text-white/90 border border-white/10 px-2 py-1 rounded-full text-xs font-mono shadow-sm">
-                <Download className="w-3 h-3 text-white/70" />
-                <span>{formatDownloadCount(downloadCount)}</span>
-              </div>
-            )}
-          </div>
-          <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-            <div
-              className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 transform translate-y-0 group-hover:translate-y-0 group-hover:bg-white/20"
-              style={{ willChange: "transform" }}
-            >
-              {wallpaper.tag}
-            </div>
-          </div>
-
-          {/* Simplified highlight border */}
-          <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none"></div>
-        </div>
-      </div>
-    );
-  };
+  const renderWallpaperCard = (wallpaper: Wallpaper, index: number, mode: "masonry" | "grid") => (
+    <WallpaperCard
+      key={wallpaper.sha}
+      wallpaper={wallpaper}
+      index={index}
+      mode={mode}
+      isMobile={isMobileDevice}
+      isSelected={selectedWallpaperSet.has(wallpaper.sha)}
+      isFav={isFavorite(wallpaper.sha)}
+      downloadCount={isPopular ? getResolvedDownloadCount(wallpaper, popularDownloadCounts, index) : 0}
+      isPortraitAspect={mode === "masonry" ? wallpaper.platform === "Mobile" : filter === "mobile"}
+      loadMoreSize={loadMoreSize}
+      initialLoadSize={initialLoadSize}
+      onToggleSelect={toggleWallpaperSelection}
+      onFavorite={handleFavorite}
+      onShare={handleShare}
+      onOpenModal={handleOpenModal}
+    />
+  );
 
   return (
     <div className={disableContainer ? "w-full relative pb-24" : "w-full mx-auto px-4 sm:px-6 lg:px-8 pb-32 relative max-w-[90%] md:max-w-[88%] xl:max-w-[85%]"}>
@@ -864,10 +892,7 @@ export default function WallpaperGrid({
               {(selectedCategories.length > 0 || isPopular) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedCategories([])
-                    setIsPopular(false)
-                  }}
+                  onClick={handleClearCategories}
                   className="text-xs text-[#8E8E8E] hover:text-[#EDEDED] transition-colors px-1"
                 >
                   Clear ({selectedCategories.length + (isPopular ? 1 : 0)})
@@ -877,10 +902,7 @@ export default function WallpaperGrid({
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedCategories([])
-                  setIsPopular(false)
-                }}
+                onClick={handleClearCategories}
                 className={`px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${
                   selectedCategories.length === 0 && !isPopular
                     ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
@@ -893,10 +915,7 @@ export default function WallpaperGrid({
               {/* Popular Button (Desktop) */}
               <button
                 type="button"
-                onClick={() => {
-                  setIsPopular((prev) => !prev)
-                  setSelectedCategories([])
-                }}
+                onClick={handleTogglePopular}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${
                   isPopular
                     ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
@@ -921,16 +940,7 @@ export default function WallpaperGrid({
                   <button
                     key={category.id}
                     type="button"
-                    onClick={() => {
-                      setIsPopular(false)
-                      setSelectedCategories((prev) => {
-                        if (prev.includes(categoryTag)) {
-                          return prev.filter((t) => t !== categoryTag)
-                        } else {
-                          return [...prev, categoryTag]
-                        }
-                      })
-                    }}
+                    onClick={() => handleToggleCategory(categoryTag)}
                     className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${
                       isSelected
                         ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
@@ -992,10 +1002,7 @@ export default function WallpaperGrid({
               {(selectedCategories.length > 0 || isPopular) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedCategories([])
-                    setIsPopular(false)
-                  }}
+                  onClick={handleClearCategories}
                   className="inline-flex items-center gap-1 text-[11px] text-[#8E8E8E] hover:text-[#EDEDED] bg-white/[0.04] border border-white/[0.08] px-2 py-0.5 rounded-full transition-colors active:scale-95"
                   title="Clear category filters"
                 >
@@ -1045,10 +1052,7 @@ export default function WallpaperGrid({
             >
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedCategories([])
-                  setIsPopular(false)
-                }}
+                onClick={handleClearCategories}
                 className={`flex-shrink-0 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${
                   selectedCategories.length === 0 && !isPopular
                     ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
@@ -1061,10 +1065,7 @@ export default function WallpaperGrid({
               {/* Popular Button (Mobile) */}
               <button
                 type="button"
-                onClick={() => {
-                  setIsPopular((prev) => !prev)
-                  setSelectedCategories([])
-                }}
+                onClick={handleTogglePopular}
                 className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${
                   isPopular
                     ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
@@ -1089,16 +1090,7 @@ export default function WallpaperGrid({
                   <button
                     key={category.id}
                     type="button"
-                    onClick={() => {
-                      setIsPopular(false)
-                      setSelectedCategories((prev) => {
-                        if (prev.includes(categoryTag)) {
-                          return prev.filter((t) => t !== categoryTag)
-                        } else {
-                          return [...prev, categoryTag]
-                        }
-                      })
-                    }}
+                    onClick={() => handleToggleCategory(categoryTag)}
                     className={`flex-shrink-0 flex items-center gap-1 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${
                       isSelected
                         ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
@@ -1226,15 +1218,10 @@ export default function WallpaperGrid({
 
       {/* Only show download button if not currently downloading */}
       {selectedWallpapers.length > 0 && !isDownloading && (
-        <div
-          className="fixed left-1/2 -translate-x-1/2 z-50"
-          style={{
-            bottom:
-              typeof window !== 'undefined' && window.innerWidth >= 768
-                ? '80px' // Move slightly down on desktop (sm and above)
-                : '80px', // Keep original on mobile
-          }}
-        >
+          <div
+            className="fixed left-1/2 -translate-x-1/2 z-50"
+            style={{ bottom: '80px' }}
+          >
           <button
             onClick={downloadSelectedWallpapers}
             className="bg-[#EDEDED] hover:bg-white text-black px-4 py-2 rounded-full transition-all text-xs font-medium flex items-center gap-2 shadow-2xl border border-white/20"
@@ -1301,7 +1288,6 @@ export default function WallpaperGrid({
       )}
 
       {selectedWallpaper && (() => {
-        const filteredWallpapers = getFilteredWallpapers();
         let currentFilteredIndex = filteredWallpapers.findIndex(w => w.sha === selectedWallpaper?.sha);
         let listToUse = filteredWallpapers;
         if (currentFilteredIndex === -1 && wallpapersState.length > 0) {
@@ -1317,7 +1303,6 @@ export default function WallpaperGrid({
             isOpen={true}
             onClose={() => {
               setSelectedWallpaper(null)
-              setSelectedIndex(-1)
             }}
             wallpaper={{
               ...selectedWallpaper,
@@ -1395,12 +1380,10 @@ export default function WallpaperGrid({
           }
         }
         
-        /* Force hardware acceleration for smoother animations */
-        .group {
-          -webkit-backface-visibility: hidden;
-          backface-visibility: hidden;
-          transform: translateZ(0);
-          will-change: transform;
+        /* Skip off-screen card layout & paint for faster scrolling */
+        .wallpaper-card-deferred {
+          content-visibility: auto;
+          contain-intrinsic-size: auto 320px;
         }
         
         /* Optimize transitions for mobile */

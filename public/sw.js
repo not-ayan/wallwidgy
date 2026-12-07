@@ -1,12 +1,11 @@
 // WallWidgy Desktop & Mobile PWA Service Worker
-const CACHE_NAME = 'wallwidgy-shell-v2';
+const CACHE_NAME = 'wallwidgy-shell-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
+  '/logo.svg',
   '/app-icon-192.png',
   '/app-icon-512.png',
-  '/desktop-screenshot.png',
-  '/mobile-screenshot.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -80,13 +79,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Assets (_next/static, public images/fonts): Stale-While-Revalidate
+  // Static Assets (_next/static, public images/fonts/icons/scripts): Stale-While-Revalidate
+  const isSameOrigin = typeof self.location === 'object' && url.origin === self.location.origin;
   if (
     url.pathname.startsWith('/_next/static/') ||
     url.pathname.endsWith('.png') ||
     url.pathname.endsWith('.webp') ||
     url.pathname.endsWith('.woff2') ||
-    url.pathname.endsWith('.woff')
+    url.pathname.endsWith('.woff') ||
+    url.pathname.endsWith('.svg') ||
+    (isSameOrigin && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')))
   ) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {

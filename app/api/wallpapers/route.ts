@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { fetchIndexJson } from '@/lib/wallpapers'
 
+export const dynamic = 'force-dynamic'
+
 // Helper: Pick N random items efficiently without cloning/shuffling the full array
 function pickRandom<T>(array: T[], count: number): T[] {
   const n = array.length
@@ -64,20 +66,22 @@ export async function GET(request: Request) {
 
     // Filter by color if specified
     if (color) {
+      const targetColor = color.trim()
       wallpaperItems = wallpaperItems.filter((item: any) => {
-        try {
-          if (!item || !item.data) return false
-          
-          const primaryColors = (item.data.primary_colors || '').toString().toLowerCase()
-          const secondaryColors = (item.data.secondary_colors || '').toString().toLowerCase()
-          
-          // Split by spaces and check if any color matches
-          const allColors = `${primaryColors} ${secondaryColors}`.split(/\s+/).filter(c => c.length > 0)
-          return allColors.some(c => c.trim() === color.trim())
-        } catch (error) {
-          console.error('Error filtering by color:', error, item)
-          return false
+        if (!item || !item.data) return false
+        const primary = item.data.primary_colors
+        const secondary = item.data.secondary_colors
+        for (const src of [primary, secondary]) {
+          if (Array.isArray(src)) {
+            if (src.some((c: unknown) => typeof c === 'string' && c.trim().toLowerCase() === targetColor)) {
+              return true
+            }
+          } else if (typeof src === 'string') {
+            const parts = src.toLowerCase().split(/[\s,]+/)
+            if (parts.includes(targetColor)) return true
+          }
         }
+        return false
       })
       
       if (wallpaperItems.length === 0) {

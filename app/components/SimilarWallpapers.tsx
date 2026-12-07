@@ -79,7 +79,7 @@ export default function SimilarWallpapers({
   onSelectWallpaper,
 }: SimilarWallpapersProps) {
   const [similarWallpapers, setSimilarWallpapers] = useState<Wallpaper[]>([])
-  const [allSimilarWallpapers, setAllSimilarWallpapers] = useState<Wallpaper[]>([])
+  const [rankedItems, setRankedItems] = useState<any[]>([])
   const [currentPage, setCurrentPage] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -137,21 +137,46 @@ export default function SimilarWallpapers({
     }
   }, [])
 
-  // Update wallpapers per row on window resize
+  // Update wallpapers per row on window resize (rAF-throttled)
   useEffect(() => {
+    let rafId = 0
     const handleResize = () => {
-      setWallpapersPerRow(getWallpapersPerRow())
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        const nextCount = getWallpapersPerRow()
+        setWallpapersPerRow((prev) => (prev === nextCount ? prev : nextCount))
+      })
     }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    window.addEventListener('resize', handleResize, { passive: true })
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
   }, [])
 
   useEffect(() => {
-    // Update displayed wallpapers when page changes or wallpapers per row changes
+    // Map only the visible slice into Wallpaper objects when page or row size changes
     const startIndex = currentPage * wallpapersPerRow
     const endIndex = startIndex + wallpapersPerRow
-    setSimilarWallpapers(allSimilarWallpapers.slice(startIndex, endIndex))
-  }, [allSimilarWallpapers, currentPage, wallpapersPerRow])
+    const slice = rankedItems.slice(startIndex, endIndex)
+    setSimilarWallpapers(
+      slice.map((item: any) => {
+        const mainFileName = item.file_main_name || `${item.file_name}.png`
+        const cacheFileName = item.file_cache_name || `${item.file_name}.webp`
+        return {
+          sha: item.file_name,
+          name: mainFileName,
+          download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainFileName}`,
+          preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cacheFileName}`,
+          resolution: item.resolution || `${item.width}x${item.height}`,
+          platform: item.orientation === "Mobile" ? "Mobile" : "Desktop",
+          width: item.width,
+          height: item.height,
+        }
+      })
+    )
+  }, [rankedItems, currentPage, wallpapersPerRow])
 
   const fetchSimilarWallpapers = async (wallpaper: Wallpaper) => {
     const requestId = fetchGuardRef.current.next()
@@ -165,52 +190,67 @@ export default function SimilarWallpapers({
       const currentWallpaperData = findIndexItemForWallpaper(data, wallpaper)
 
       if (!currentWallpaperData || !currentWallpaperData.data) {
-        setAllSimilarWallpapers([])
+        setRankedItems([])
         setSimilarWallpapers([])
         return
       }
-      
-      // Calculate similarity scores for all other wallpapers
-      const wallpapersWithScores = data
-        .filter((item: any) => 
-          // Don't include the current wallpaper
-          (item.file_name !== currentWallpaperData.file_name) && 
-          item.data // Must have metadata
-        )
-        .map((item: any) => {
-          const similarityScore = calculateSimilarity(currentWallpaperData.data, item.data)
-          
-          // Ensure we have proper file names with extensions
-          const mainFileName = item.file_main_name || `${item.file_name}.png`
-          const cacheFileName = item.file_cache_name || `${item.file_name}.webp`
-          
-          // Convert to our Wallpaper interface format
-          const wallpaperObj: Wallpaper = {
-            sha: item.file_name, // Use filename as identifier
-            name: mainFileName,
-            download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainFileName}`,
-            preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cacheFileName}`,
-            resolution: item.resolution || `${item.width}x${item.height}`, // Use resolution from index, fallback to calculated
-            platform: item.orientation === "Mobile" ? "Mobile" : "Desktop",
-            width: item.width,
-            height: item.height,
+
+      const cur = currentWallpaperData.data
+      const curCharSet = new Set<string>(Array.isArray(cur.character_names) ? cur.character_names : [])
+      const curPrimarySet = new Set<string>(Array.isArray(cur.primary_colors) ? cur.primary_colors : [])
+      const curSecondarySet = new Set<string>(Array.isArray(cur.secondary_colors) ? cur.secondary_colors : [])
+      const curTagSet = new Set<string>(Array.isArray(cur.tags) ? cur.tags : [])
+
+      // Calculate similarity scores using O(1) Set lookups
+      const scored: { item: any; score: number }[] = []
+      for (let i = 0; i < data.length; i++) {
+        const item = data[i]
+        if (!item?.data || item.file_name === currentWallpaperData.file_name) continue
+        const other = item.data
+        let score = 0
+
+        if (cur.art_style === other.art_style) score += 5
+        if (cur.series && other.series && cur.series === other.series) score += 10
+        if (cur.color_palette === other.color_palette) score += 2
+        if (cur.mood === other.mood) score += 2
+        if (cur.technique === other.technique) score += 1
+        if (cur.category === other.category) score += 4
+
+        if (curCharSet.size > 0 && Array.isArray(other.character_names)) {
+          for (let j = 0; j < other.character_names.length; j++) {
+            if (curCharSet.has(other.character_names[j])) score += 3
           }
-          
-          return { wallpaper: wallpaperObj, score: similarityScore }
-        })
-        .sort((a: any, b: any) => b.score - a.score) // Sort by similarity score
-        .map((item: any) => item.wallpaper)
-      
+        }
+        if (curPrimarySet.size > 0 && Array.isArray(other.primary_colors)) {
+          for (let j = 0; j < other.primary_colors.length; j++) {
+            if (curPrimarySet.has(other.primary_colors[j])) score += 1.5
+          }
+        }
+        if (curSecondarySet.size > 0 && Array.isArray(other.secondary_colors)) {
+          for (let j = 0; j < other.secondary_colors.length; j++) {
+            if (curSecondarySet.has(other.secondary_colors[j])) score += 0.75
+          }
+        }
+        if (curTagSet.size > 0 && Array.isArray(other.tags)) {
+          for (let j = 0; j < other.tags.length; j++) {
+            if (curTagSet.has(other.tags[j])) score += 0.5
+          }
+        }
+
+        scored.push({ item, score })
+      }
+
+      scored.sort((a, b) => b.score - a.score)
+      const sortedItems = scored.map((entry) => entry.item)
+
       if (!fetchGuardRef.current.isCurrent(requestId)) return
 
-      // Store all similar wallpapers and show first row
-      setAllSimilarWallpapers(wallpapersWithScores)
-      setSimilarWallpapers(wallpapersWithScores.slice(0, wallpapersPerRow))
+      setRankedItems(sortedItems)
     } catch (error) {
       if (!fetchGuardRef.current.isCurrent(requestId)) return
       console.error("Error fetching similar wallpapers:", error)
       setSimilarWallpapers([])
-      setAllSimilarWallpapers([])
+      setRankedItems([])
     } finally {
       if (fetchGuardRef.current.isCurrent(requestId)) {
         setIsLoading(false)
@@ -225,7 +265,7 @@ export default function SimilarWallpapers({
     setIsRefreshing(true)
     refreshTimerRef.current = setTimeout(() => {
       refreshTimerRef.current = null
-      const totalPages = Math.ceil(allSimilarWallpapers.length / wallpapersPerRow)
+      const totalPages = Math.ceil(rankedItems.length / wallpapersPerRow)
       if (totalPages > 0) {
         setCurrentPage((prev) => (prev + 1 >= totalPages ? 0 : prev + 1))
       } else {
@@ -237,63 +277,6 @@ export default function SimilarWallpapers({
 
   if (!isVisible) {
     return null
-  }
-
-  const calculateSimilarity = (currentData: any, otherData: any): number => {
-    let score = 0
-    
-    // Compare art style - high importance
-    if (currentData.art_style === otherData.art_style) score += 5
-    
-    // Compare series - very high importance
-    if (currentData.series && otherData.series && 
-        currentData.series === otherData.series) score += 10
-    
-    // Compare character names - high importance
-    if (currentData.character_names && otherData.character_names) {
-      const commonCharacters = currentData.character_names.filter((char: string) => 
-        otherData.character_names.includes(char)
-      )
-      score += commonCharacters.length * 3
-    }
-    
-    // Compare primary colors - medium importance
-    if (currentData.primary_colors && otherData.primary_colors) {
-      const commonColors = currentData.primary_colors.filter((color: string) => 
-        otherData.primary_colors.includes(color)
-      )
-      score += commonColors.length * 1.5
-    }
-    
-    // Compare secondary colors - low importance
-    if (currentData.secondary_colors && otherData.secondary_colors) {
-      const commonColors = currentData.secondary_colors.filter((color: string) => 
-        otherData.secondary_colors.includes(color)
-      )
-      score += commonColors.length * 0.75
-    }
-    
-    // Compare color palette - medium importance
-    if (currentData.color_palette === otherData.color_palette) score += 2
-    
-    // Compare mood - medium importance
-    if (currentData.mood === otherData.mood) score += 2
-    
-    // Compare technique - low importance
-    if (currentData.technique === otherData.technique) score += 1
-    
-    // Compare tags - medium importance
-    if (currentData.tags && otherData.tags) {
-      const commonTags = currentData.tags.filter((tag: string) => 
-        otherData.tags.includes(tag)
-      )
-      score += commonTags.length * 0.5
-    }
-    
-    // Compare category (anime, minimal, etc) - high importance
-    if (currentData.category === otherData.category) score += 4
-    
-    return score
   }
 
   if (isLoading) {
@@ -328,7 +311,7 @@ export default function SimilarWallpapers({
     )
   }
 
-  if (similarWallpapers.length === 0 && allSimilarWallpapers.length === 0) {
+  if (similarWallpapers.length === 0 && rankedItems.length === 0) {
     return (
       <div className="fixed left-2 right-2 sm:left-4 sm:right-4 z-50 max-w-4xl mx-auto" style={{ bottom: 'calc(5rem + 1rem)' }}>
         <div className={`bg-black/${disableBlur ? '80' : '50'} ${disableBlur ? '' : 'backdrop-blur-xl'} rounded-xl sm:rounded-2xl border border-white/20 shadow-2xl p-3 sm:p-6`}>
@@ -356,7 +339,7 @@ export default function SimilarWallpapers({
     )
   }
 
-  const hasMorePages = allSimilarWallpapers.length > wallpapersPerRow
+  const hasMorePages = rankedItems.length > wallpapersPerRow
 
   return (
     <div className="fixed left-2 right-2 sm:left-4 sm:right-4 z-50 max-w-7xl mx-auto" style={{ bottom: 'calc(5rem + 1rem)' }}>

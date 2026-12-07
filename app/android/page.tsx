@@ -126,6 +126,16 @@ export default function AndroidPage() {
     fetchRelease()
   }, [])
 
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const nextIdx = (currentScreen + 1) % screenshots.length
+    const preloadImg = new window.Image()
+    preloadImg.src = screenshots[nextIdx].url
+    return () => {
+      preloadImg.src = ""
+    }
+  }, [currentScreen])
+
   const nextScreenshot = () => {
     setCurrentScreen((prev) => (prev + 1) % screenshots.length)
   }
@@ -260,6 +270,7 @@ export default function AndroidPage() {
                   <img
                     src={screenshots[currentScreen].url}
                     alt={screenshots[currentScreen].label}
+                    decoding="async"
                     className="w-full h-auto object-cover"
                   />
                 </div>

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Heart, Info, ArrowLeft, User, Smartphone } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { shouldDisableBlurEffects } from "@/lib/utils"
 import NotificationCenter from "./NotificationCenter"
 import {
@@ -23,28 +23,34 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
   const showNewsDot = pathname !== "/news"
   const [disableBlur, setDisableBlur] = useState(false)
   const [isVisible, setIsVisible] = useState(true)
-  const [lastScrollY, setLastScrollY] = useState(0)
+  const lastScrollYRef = useRef(0)
 
   useEffect(() => {
     setDisableBlur(shouldDisableBlurEffects())
   }, [])
 
   useEffect(() => {
-    const handleScroll = () => {
+    let rafId = 0
+
+    const updateVisibility = () => {
+      rafId = 0
       const currentScrollY = window.scrollY
-      if (currentScrollY <= 10) {
-        setIsVisible(true)
-      } else if (currentScrollY > lastScrollY) {
-        setIsVisible(false)
-      } else {
-        setIsVisible(true)
-      }
-      setLastScrollY(currentScrollY)
+      const nextVisible = currentScrollY <= 10 || currentScrollY <= lastScrollYRef.current
+      lastScrollYRef.current = currentScrollY
+      setIsVisible((prev) => (prev === nextVisible ? prev : nextVisible))
+    }
+
+    const handleScroll = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(updateVisibility)
     }
 
     window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
-  }, [lastScrollY])
+    return () => {
+      window.removeEventListener("scroll", handleScroll)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [])
 
   return (
     <div

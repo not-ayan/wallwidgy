@@ -1,17 +1,22 @@
 "use client"
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import { useAuth } from '@clerk/nextjs'
-import FavoritesSyncModal from '@/app/components/FavoritesSyncModal'
 import {
   normalizeWallpaperId,
   isIdMatching,
   deduplicateIds,
+  createNormalizedIdSet,
   applyFavoriteAction,
   applyFavoriteToggle,
   parseStoredFavoritesJson,
   createKeyedTaskQueue,
 } from '@/lib/favorites-state'
+
+const FavoritesSyncModal = dynamic(() => import('@/app/components/FavoritesSyncModal'), {
+  ssr: false,
+})
 
 export { normalizeWallpaperId, isIdMatching, deduplicateIds }
 
@@ -238,10 +243,13 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
     setIsSyncModalOpen(false)
   }, [pendingCloudFavorites, commitFavorites])
 
+  const favoriteSet = useMemo(() => createNormalizedIdSet(favorites), [favorites])
+
   const isFavorite = useCallback((wallpaperId: string): boolean => {
     if (!wallpaperId) return false
-    return favorites.some(id => isIdMatching(id, wallpaperId))
-  }, [favorites])
+    const norm = normalizeWallpaperId(wallpaperId)
+    return Boolean(norm && favoriteSet.has(norm))
+  }, [favoriteSet])
 
   const toggleFavorite = useCallback(async (wallpaperId: string) => {
     if (!wallpaperId) return
@@ -350,16 +358,18 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   return (
     <FavoritesContext.Provider value={contextValue}>
       {children}
-      <FavoritesSyncModal
-        isOpen={isSyncModalOpen}
-        guestCount={pendingGuestFavorites.length}
-        cloudCount={pendingCloudFavorites.length}
-        unsyncedCount={unsyncedCount}
-        totalMergedCount={totalMergedCount}
-        onMerge={handleMergeFavorites}
-        onKeepAccount={handleKeepAccountFavorites}
-        onClose={handleCloseSyncModal}
-      />
+      {isSyncModalOpen && (
+        <FavoritesSyncModal
+          isOpen={isSyncModalOpen}
+          guestCount={pendingGuestFavorites.length}
+          cloudCount={pendingCloudFavorites.length}
+          unsyncedCount={unsyncedCount}
+          totalMergedCount={totalMergedCount}
+          onMerge={handleMergeFavorites}
+          onKeepAccount={handleKeepAccountFavorites}
+          onClose={handleCloseSyncModal}
+        />
+      )}
     </FavoritesContext.Provider>
   )
 }

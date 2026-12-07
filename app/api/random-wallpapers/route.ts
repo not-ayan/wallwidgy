@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { fetchIndexJson } from "@/lib/wallpapers"
 
+export const dynamic = "force-dynamic"
+
 const STORAGE_INDEX_URL =
   process.env.WALLWIDGY_INDEX_URL || "https://raw.githubusercontent.com/not-ayan/storage/main/index.json"
 const STORAGE_CACHE_BASE_URL =

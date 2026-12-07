@@ -1,17 +1,19 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
+import dynamic from "next/dynamic"
 import { useParams } from "next/navigation"
 import Link from "next/link"
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
 import BackToTop from "@/app/components/BackToTop"
-import WallpaperModal from "@/app/components/WallpaperModal"
 import { FallbackImg } from "@/app/components/FallbackImage"
 import { useBackHandler } from "@/hooks/use-back-handler"
 import { showSakugaToast } from "@/lib/toast"
 import { getParsedWallpapers, Wallpaper } from "@/lib/wallpaper-store"
-import { isIdMatching } from "@/lib/favorites-state"
+import { normalizeWallpaperId } from "@/lib/favorites-state"
+
+const WallpaperModal = dynamic(() => import("@/app/components/WallpaperModal"), { ssr: false })
 import {
   User as UserIcon,
   Copy,
@@ -138,17 +140,28 @@ export default function SharedProfilePage() {
   const [activeSetupIndex, setActiveSetupIndex] = useState<number>(0)
   const currentSetup = profile?.setups && profile.setups.length > 0 ? profile.setups[activeSetupIndex] || profile.setups[0] : null
 
-  // Resolve Curator's Favourite Wallpapers from catalog using robust matching
+  const wallpaperLookup = useMemo(() => {
+    const map = new Map<string, Wallpaper>()
+    for (const w of allWallpapers) {
+      const shaNorm = normalizeWallpaperId(w.sha)
+      if (shaNorm && !map.has(shaNorm)) map.set(shaNorm, w)
+      const nameNorm = normalizeWallpaperId(w.name)
+      if (nameNorm && !map.has(nameNorm)) map.set(nameNorm, w)
+    }
+    return map
+  }, [allWallpapers])
+
+  // Resolve Curator's Favourite Wallpapers from catalog using O(1) lookup
   const resolvedFavourites = useMemo(() => {
     if (!profile || !profile.favorites) return []
 
     const resolved: Wallpaper[] = []
-    profile.favorites.forEach((favId) => {
-      const match = allWallpapers.find(
-        (w) => isIdMatching(favId, w.sha) || isIdMatching(favId, w.name)
-      )
+    const seenShas = new Set<string>()
+    for (const favId of profile.favorites) {
+      const match = wallpaperLookup.get(normalizeWallpaperId(favId))
       if (match) {
-        if (!resolved.some((r) => r.sha === match.sha)) {
+        if (!seenShas.has(match.sha)) {
+          seenShas.add(match.sha)
           resolved.push(match)
         }
       } else {
@@ -166,9 +179,9 @@ export default function SharedProfilePage() {
           height: 3840,
         })
       }
-    })
+    }
     return resolved
-  }, [profile, allWallpapers])
+  }, [profile, wallpaperLookup])
 
   // Wallpaper Inspection Modal State
   const [inspectedWallpaper, setInspectedWallpaper] = useState<Wallpaper | null>(null)

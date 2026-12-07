@@ -88,9 +88,10 @@ export default function NotificationCenter() {
     priority: 1,
   })
 
-  // 1. Fetch notifications and load read state
+  // 1. Fetch notifications during idle time so critical initial assets load without contention
   useEffect(() => {
     let isMounted = true
+    const controller = new AbortController()
     const parsedReadIds = readStoredIds(STORAGE_KEY)
     setReadIds(parsedReadIds)
 
@@ -104,7 +105,7 @@ export default function NotificationCenter() {
           ? `${rawUrl}&t=${Date.now()}`
           : `${rawUrl}?t=${Date.now()}`
 
-        const res = await fetch(finalUrl, { cache: "no-store" })
+        const res = await fetch(finalUrl, { cache: "no-store", signal: controller.signal })
         if (!res.ok) throw new Error("Failed to fetch")
 
         const data = await res.json()
@@ -112,16 +113,33 @@ export default function NotificationCenter() {
           setNotifications(data)
           triggerToastCheck(data, parsedReadIds)
         }
-      } catch {
+      } catch (err: any) {
+        if (err?.name === "AbortError") return
         if (isMounted) setNotifications([])
       } finally {
         if (isMounted) setLoading(false)
       }
     }
 
-    fetchNotifications()
+    let idleId: number | null = null
+    let timerId: ReturnType<typeof setTimeout> | null = null
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      idleId = (window as any).requestIdleCallback(() => {
+        if (isMounted) void fetchNotifications()
+      }, { timeout: 1200 })
+    } else {
+      timerId = setTimeout(() => {
+        if (isMounted) void fetchNotifications()
+      }, 250)
+    }
+
     return () => {
       isMounted = false
+      controller.abort()
+      if (idleId !== null && typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        ;(window as any).cancelIdleCallback(idleId)
+      }
+      if (timerId !== null) clearTimeout(timerId)
     }
   }, [])
 
@@ -142,14 +160,17 @@ export default function NotificationCenter() {
     }
   }
 
-  // 3. Close popover on click outside
+  // 3. Close popover on click outside (only attach document listener when open)
   useEffect(() => {
-    if (!isOpen && autoReadTimerRef.current) {
-      clearTimeout(autoReadTimerRef.current)
-      autoReadTimerRef.current = null
+    if (!isOpen) {
+      if (autoReadTimerRef.current) {
+        clearTimeout(autoReadTimerRef.current)
+        autoReadTimerRef.current = null
+      }
+      return
     }
     const handleClickOutside = (event: MouseEvent) => {
-      if (isOpen && containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false)
       }
     }

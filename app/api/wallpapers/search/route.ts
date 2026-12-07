@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { fetchIndexJson } from '@/lib/wallpapers'
 
-export const revalidate = 3600
+export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {

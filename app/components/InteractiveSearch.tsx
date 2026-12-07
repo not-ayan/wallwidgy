@@ -1,6 +1,7 @@
 "use client"
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
+import React, { useState, useEffect, useRef, useCallback, useMemo, startTransition } from "react"
+import dynamic from "next/dynamic"
 import { FallbackImage } from "./FallbackImage"
 import {
   Search,
@@ -17,13 +18,15 @@ import {
   Copy,
   Check,
 } from "lucide-react"
-import WallpaperModal, { Wallpaper } from "./WallpaperModal"
-import { getRawWallpaperIndex } from "@/lib/wallpaper-store"
+import type { Wallpaper } from "./WallpaperModal"
+import { getSearchableWallpapers, type SearchableWallpaperItem } from "@/lib/wallpaper-store"
 import { createLatestRequestGuard } from "@/lib/ui-state-helpers"
 import { useFavorites } from "@/hooks/use-favorites"
 import { useBackHandler } from "@/hooks/use-back-handler"
 import { trackDownload } from "@/lib/analytics"
 import { showSakugaToast } from "@/lib/toast"
+
+const WallpaperModal = dynamic(() => import("./WallpaperModal"), { ssr: false })
 
 interface InteractiveSearchProps {
   mode: "modal" | "embedded"
@@ -56,7 +59,7 @@ export default function InteractiveSearch({
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<"list" | "grid">("list")
   const [showFilters, setShowFilters] = useState(true)
-  const [allWallpapers, setAllWallpapers] = useState<Wallpaper[]>([])
+  const [allEntries, setAllEntries] = useState<SearchableWallpaperItem[]>([])
   const [filteredResults, setFilteredResults] = useState<Wallpaper[]>([])
   const [visibleCount, setVisibleCount] = useState(20)
   const [isLoading, setIsLoading] = useState(false)
@@ -68,7 +71,14 @@ export default function InteractiveSearch({
   const listContainerRef = useRef<HTMLDivElement>(null)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const searchGuardRef = useRef(createLatestRequestGuard())
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { toggleFavorite, isFavorite } = useFavorites()
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
 
   // Handle Android & browser back gestures when search modal is open
   useBackHandler({
@@ -94,29 +104,19 @@ export default function InteractiveSearch({
     }
   }, [isOpen])
 
-  // Load and cache raw wallpaper index on mount
+  // Load and cache pre-indexed searchable wallpaper list on mount
   useEffect(() => {
     let isMounted = true
-    getRawWallpaperIndex()
-      .then((data) => {
+    setIsLoading(true)
+    getSearchableWallpapers()
+      .then((entries) => {
         if (!isMounted) return
-        const normalized: Wallpaper[] = data.map((item: any) => {
-          const mainFileName = item.file_main_name || `${item.file_name}.png`
-          const cacheFileName = item.file_cache_name || `${item.file_name}.webp`
-          return {
-            sha: item.file_name,
-            name: mainFileName,
-            download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainFileName}`,
-            preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cacheFileName}`,
-            resolution: item.resolution || `${item.width}x${item.height}`,
-            platform: (item.orientation === "Mobile" ? "Mobile" : "Desktop") as "Desktop" | "Mobile",
-            width: item.width,
-            height: item.height,
-          }
-        })
-        setAllWallpapers(normalized)
+        setAllEntries(entries)
       })
       .catch((err) => console.error("Error loading index in InteractiveSearch:", err))
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
 
     return () => {
       isMounted = false
@@ -125,109 +125,65 @@ export default function InteractiveSearch({
 
   // Counts for pills
   const counts = useMemo(() => {
-    const desktop = allWallpapers.filter((w) => w.platform === "Desktop").length
-    const mobile = allWallpapers.filter((w) => w.platform === "Mobile").length
-    return {
-      all: allWallpapers.length,
-      desktop,
-      mobile,
+    let desktop = 0
+    for (let i = 0; i < allEntries.length; i++) {
+      if (allEntries[i].wallpaper.platform === "Desktop") desktop++
     }
-  }, [allWallpapers])
+    return {
+      all: allEntries.length,
+      desktop,
+      mobile: allEntries.length - desktop,
+    }
+  }, [allEntries])
 
-  // Perform search query
+  // Perform search query against pre-lowercased search blobs with zero per-keystroke allocations
   const performSearch = useCallback(
-    async (searchQuery: string, currentPlatform: "all" | "desktop" | "mobile", tag: string | null) => {
+    (entries: SearchableWallpaperItem[], searchQuery: string, currentPlatform: "all" | "desktop" | "mobile", tag: string | null) => {
+      if (entries.length === 0) return
+
       const trimmed = searchQuery.trim()
       const effectiveQuery = tag ? (trimmed ? `${trimmed} ${tag}` : tag) : trimmed
-
+      const qTerms = effectiveQuery ? effectiveQuery.toLowerCase().split(/\s+/).filter(Boolean) : []
+      const targetPlatform = currentPlatform === "desktop" ? "Desktop" : currentPlatform === "mobile" ? "Mobile" : null
       const requestId = searchGuardRef.current.next()
-      setIsLoading(true)
 
-      try {
-        const rawIndex = await getRawWallpaperIndex()
-        if (!searchGuardRef.current.isCurrent(requestId)) return
-
-        let matches = rawIndex
-
-        if (effectiveQuery) {
-          const qTerms = effectiveQuery.toLowerCase().split(/\s+/).filter(Boolean)
-          matches = rawIndex.filter((item: any) => {
-            if (!item.data) return false
-
-            const searchableStrings = [
-              item.file_name || "",
-              item.file_main_name || "",
-              item.data.art_style || "",
-              item.data.series || "",
-              item.data.category || "",
-              item.data.mood || "",
-              item.data.technique || "",
-              item.data.color_palette || "",
-              item.data.scene_description || "",
-            ].map((s) => s.toLowerCase())
-
-            const arrayStrings = [
-              item.data.character_names || [],
-              item.data.primary_colors || [],
-              item.data.secondary_colors || [],
-              item.data.tags || [],
-              item.data.objects || [],
-              item.data.textures || [],
-            ]
-              .flat()
-              .filter((v: any) => typeof v === "string")
-              .map((s: string) => s.toLowerCase())
-
-            const combined = [...searchableStrings, ...arrayStrings]
-
-            return qTerms.every((term) => combined.some((str) => str.includes(term)))
-          })
-        }
-
-        const normalized: Wallpaper[] = matches.map((item: any) => {
-          const mainFileName = item.file_main_name || `${item.file_name}.png`
-          const cacheFileName = item.file_cache_name || `${item.file_name}.webp`
-          return {
-            sha: item.file_name,
-            name: mainFileName,
-            download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainFileName}`,
-            preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cacheFileName}`,
-            resolution: item.resolution || `${item.width}x${item.height}`,
-            platform: (item.orientation === "Mobile" ? "Mobile" : "Desktop") as "Desktop" | "Mobile",
-            width: item.width,
-            height: item.height,
+      const matched: Wallpaper[] = []
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        if (targetPlatform && entry.wallpaper.platform !== targetPlatform) continue
+        if (qTerms.length > 0) {
+          if (!entry.hasData) continue
+          let allMatch = true
+          for (let j = 0; j < qTerms.length; j++) {
+            if (!entry.searchBlob.includes(qTerms[j])) {
+              allMatch = false
+              break
+            }
           }
-        })
+          if (!allMatch) continue
+        }
+        matched.push(entry.wallpaper)
+      }
 
-        const platformFiltered =
-          currentPlatform === "all"
-            ? normalized
-            : normalized.filter((w) => w.platform.toLowerCase() === currentPlatform)
-
-        if (!searchGuardRef.current.isCurrent(requestId)) return
-        setFilteredResults(platformFiltered)
+      if (!searchGuardRef.current.isCurrent(requestId)) return
+      startTransition(() => {
+        setFilteredResults(matched)
         setVisibleCount(20)
         setSelectedIndex(-1)
-      } catch (err) {
-        if (!searchGuardRef.current.isCurrent(requestId)) return
-        console.error("Search failed:", err)
-        setFilteredResults([])
-      } finally {
-        if (searchGuardRef.current.isCurrent(requestId)) {
-          setIsLoading(false)
-        }
-      }
+      })
     },
     []
   )
 
-  // Trigger search on query / platform / tag change
+  // Trigger search on query / platform / tag change (instant when cleared, lightly debounced when typing)
   useEffect(() => {
+    if (allEntries.length === 0) return
+    const delay = query.trim() ? 80 : 0
     const timer = setTimeout(() => {
-      performSearch(query, platform, activeTag)
-    }, 150)
+      performSearch(allEntries, query, platform, activeTag)
+    }, delay)
     return () => clearTimeout(timer)
-  }, [query, platform, activeTag, performSearch])
+  }, [allEntries, query, platform, activeTag, performSearch])
 
   // Infinite scroll observer
   useEffect(() => {
@@ -308,7 +264,8 @@ export default function InteractiveSearch({
       await navigator.clipboard.writeText(shareUrl)
       setCopiedSha(wallpaper.sha)
       showSakugaToast("Wallpaper link copied to clipboard")
-      setTimeout(() => setCopiedSha(null), 2000)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopiedSha(null), 2000)
     } catch {
       showSakugaToast("Failed to copy link")
     }

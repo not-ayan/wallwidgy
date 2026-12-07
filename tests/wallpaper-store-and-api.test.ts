@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   getRawWallpaperIndex,
   getParsedWallpapers,
+  getSearchableWallpapers,
   resetWallpaperStoreCache,
 } from '../lib/wallpaper-store'
 import { fetchIndexJson, resetServerWallpapersCache } from '../lib/wallpapers'
@@ -202,5 +203,59 @@ test('Issue 2: /api/colors deduplicates concurrent cold fetches', async () => {
   } finally {
     globalThis.fetch = originalFetch
     resetColorsCacheForTests()
+  }
+})
+
+test('getSearchableWallpapers pre-indexes metadata for allocation-free query matching', async () => {
+  resetWallpaperStoreCache()
+  const originalFetch = globalThis.fetch
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(SAMPLE_INDEX), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch
+
+  try {
+    const first = await getSearchableWallpapers()
+    const second = await getSearchableWallpapers()
+    assert.equal(first, second)
+    assert.equal(first.length, 2)
+    assert.equal(first[0].hasData, true)
+    assert.ok(first[0].searchBlob.includes('nebula'))
+    assert.ok(first[1].searchBlob.includes('flower'))
+  } finally {
+    globalThis.fetch = originalFetch
+    resetWallpaperStoreCache()
+  }
+})
+
+test('fetchColorsWithSingleFlight falls back to index.json colors when tags.json returns 404', async () => {
+  resetColorsCacheForTests()
+  resetServerWallpapersCache()
+  const originalFetch = globalThis.fetch
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('tags.json')) {
+      return new Response('Not Found', { status: 404 })
+    }
+    return new Response(JSON.stringify(SAMPLE_INDEX), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }) as typeof fetch
+
+  try {
+    const res = await getColorsApi()
+    assert.equal(res.status, 200)
+    const colors = await res.json()
+    const names = colors.map((c: any) => c.name)
+    assert.ok(names.includes('blue'))
+    assert.ok(names.includes('pink'))
+  } finally {
+    globalThis.fetch = originalFetch
+    resetColorsCacheForTests()
+    resetServerWallpapersCache()
   }
 })

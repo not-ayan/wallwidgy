@@ -1,4 +1,4 @@
-import dynamic from "next/dynamic"
+import WallpaperGrid from "./components/WallpaperGrid"
 import Footer from "./components/Footer"
 import BackToTop from "./components/BackToTop"
 import SearchBar from "./components/SearchBar"
@@ -11,15 +11,6 @@ export const metadata: Metadata = {
   },
   description: "A curated collection of minimalist wallpapers & aesthetic digital canvases",
 }
-
-// Lazy load components that are not immediately visible
-const WallpaperGrid = dynamic(() => import("./components/WallpaperGrid"), {
-  loading: () => (
-    <div className="flex items-center justify-center py-20">
-      <div className="loader"></div>
-    </div>
-  ),
-})
 
 export default function Home() {
   return (

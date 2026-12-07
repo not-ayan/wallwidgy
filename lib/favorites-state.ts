@@ -28,25 +28,45 @@ export function deduplicateIds(ids: string[]): string[] {
   return result
 }
 
+export function createNormalizedIdSet(ids: string[]): Set<string> {
+  const set = new Set<string>()
+  for (const id of ids) {
+    if (!id || typeof id !== 'string') continue
+    const norm = normalizeWallpaperId(id)
+    if (norm) set.add(norm)
+  }
+  return set
+}
+
 export function applyFavoriteAction(
   favorites: string[],
   wallpaperId: string,
   action: 'add' | 'remove'
 ): string[] {
-  if (!wallpaperId || typeof wallpaperId !== 'string') return deduplicateIds(favorites)
   const clean = deduplicateIds(favorites)
+  if (!wallpaperId || typeof wallpaperId !== 'string') return clean
+  const targetNorm = normalizeWallpaperId(wallpaperId)
+  if (!targetNorm) return clean
+
   if (action === 'add') {
-    const exists = clean.some((id) => isIdMatching(id, wallpaperId))
-    return exists ? clean : [...clean, wallpaperId]
+    for (const id of clean) {
+      if (id === wallpaperId || normalizeWallpaperId(id) === targetNorm) {
+        return clean
+      }
+    }
+    return [...clean, wallpaperId]
   }
-  return clean.filter((id) => !isIdMatching(id, wallpaperId))
+  return clean.filter((id) => id !== wallpaperId && normalizeWallpaperId(id) !== targetNorm)
 }
 
 export function applyFavoriteToggle(
   favorites: string[],
   wallpaperId: string
 ): { nextFavorites: string[]; action: 'add' | 'remove' } {
-  const isFav = favorites.some((id) => isIdMatching(id, wallpaperId))
+  const targetNorm = normalizeWallpaperId(wallpaperId)
+  const isFav = Boolean(
+    targetNorm && favorites.some((id) => id === wallpaperId || normalizeWallpaperId(id) === targetNorm)
+  )
   const action: 'add' | 'remove' = isFav ? 'remove' : 'add'
   return {
     nextFavorites: applyFavoriteAction(favorites, wallpaperId, action),

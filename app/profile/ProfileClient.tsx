@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect, useMemo, useRef } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useUser, useClerk } from "@clerk/nextjs"
 import { useFavorites } from "@/hooks/use-favorites"
@@ -8,11 +9,12 @@ import { useBackHandler } from "@/hooks/use-back-handler"
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
 import BackToTop from "@/app/components/BackToTop"
-import WallpaperModal from "@/app/components/WallpaperModal"
 import { FallbackImg } from "@/app/components/FallbackImage"
 import { showSakugaToast } from "@/lib/toast"
 import { getParsedWallpapers, Wallpaper } from "@/lib/wallpaper-store"
-import { isIdMatching } from "@/lib/favorites-state"
+import { createNormalizedIdSet, normalizeWallpaperId } from "@/lib/favorites-state"
+
+const WallpaperModal = dynamic(() => import("@/app/components/WallpaperModal"), { ssr: false })
 import {
   User as UserIcon,
   Copy,
@@ -266,10 +268,10 @@ export default function ProfileClient() {
       setActiveSetupIndex(0)
     }
 
-    // Step B: If user is signed in, synchronize with Clerk via /api/profile and /api/setups
+    // Step B: If user is signed in, synchronize backdrop & setups in a single /api/profile request
+    const controller = new AbortController()
     if (isSignedIn && userId) {
-      // Sync profile metadata (backdrop)
-      fetch("/api/profile")
+      fetch("/api/profile", { signal: controller.signal })
         .then((res) => (res.ok ? res.json() : null))
         .then((profileData) => {
           if (!isMounted || !profileData) return
@@ -279,15 +281,8 @@ export default function ProfileClient() {
               localStorage.setItem(backdropStorageKey, profileData.backdrop)
             }
           }
-        })
-        .catch((err) => console.warn("Could not sync profile metadata:", err))
-
-      fetch("/api/setups")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!isMounted || !data) return
-          if (Array.isArray(data.setups)) {
-            const serverSetups: Setup[] = data.setups.slice(0, MAX_SETUPS)
+          if (Array.isArray(profileData.setups)) {
+            const serverSetups: Setup[] = profileData.setups.slice(0, MAX_SETUPS)
             if (serverSetups.length > 0) {
               setSetups(serverSetups)
               if (typeof window !== "undefined") {
@@ -304,12 +299,15 @@ export default function ProfileClient() {
           }
         })
         .catch((err) => {
-          console.warn("Could not fetch user setups from server:", err)
+          if (err?.name !== "AbortError") {
+            console.warn("Could not sync profile metadata:", err)
+          }
         })
     }
 
     return () => {
       isMounted = false
+      controller.abort()
     }
   }, [isLoaded, isSignedIn, userId, setupsStorageKey, backdropStorageKey])
 
@@ -431,23 +429,38 @@ export default function ProfileClient() {
     }
   }, [])
 
-  // Resolve user favorites strictly matching their actual saved favorites
+  // Precompute normalized lookup map and favorite Set once for O(1) lookups
+  const wallpaperLookup = useMemo(() => {
+    const map = new Map<string, Wallpaper>()
+    for (const w of allWallpapers) {
+      const shaNorm = normalizeWallpaperId(w.sha)
+      if (shaNorm && !map.has(shaNorm)) map.set(shaNorm, w)
+      const nameNorm = normalizeWallpaperId(w.name)
+      if (nameNorm && !map.has(nameNorm)) map.set(nameNorm, w)
+    }
+    return map
+  }, [allWallpapers])
+
+  const favoriteIdSet = useMemo(() => createNormalizedIdSet(favorites || []), [favorites])
+
+  // Resolve user favorites strictly matching their actual saved favorites in O(F)
   const favouriteWalls = useMemo(() => {
     if (!favorites || favorites.length === 0 || allWallpapers.length === 0) {
       return []
     }
 
     const favItems: Wallpaper[] = []
+    const seenShas = new Set<string>()
     for (const favId of favorites) {
-      const found = allWallpapers.find(
-        (w) => isIdMatching(favId, w.sha) || isIdMatching(favId, w.name)
-      )
-      if (found && !favItems.some((item) => item.sha === found.sha)) {
+      const found = wallpaperLookup.get(normalizeWallpaperId(favId))
+      if (found && !seenShas.has(found.sha)) {
+        seenShas.add(found.sha)
         favItems.push(found)
+        if (favItems.length >= 8) break
       }
     }
-    return favItems.slice(0, 8)
-  }, [favorites, allWallpapers])
+    return favItems
+  }, [favorites, allWallpapers.length, wallpaperLookup])
 
   // 4. Modal Picker State (For Backdrop, Home Wallpaper, or Lockscreen Wallpaper)
   const [pickerTarget, setPickerTarget] = useState<"backdrop" | "homescreen" | "lockscreen" | null>(null)
@@ -475,25 +488,26 @@ export default function ProfileClient() {
   // Filtered Wallpapers for the Picker Modal
   const filteredPickerWallpapers = useMemo(() => {
     const list = allWallpapers.length > 0 ? allWallpapers : CURATED_SAMPLE_WALLS
+    const query = pickerSearch.toLowerCase().trim()
 
     return list.filter((w) => {
-      // Tab filter
       if (pickerFilter === "mobile" && w.platform !== "Mobile") return false
       if (pickerFilter === "desktop" && w.platform !== "Desktop") return false
       if (pickerFilter === "favorites") {
-        const isFav = favorites.some((favId) => isIdMatching(favId, w.sha) || isIdMatching(favId, w.name))
+        const isFav =
+          favoriteIdSet.has(normalizeWallpaperId(w.sha)) ||
+          favoriteIdSet.has(normalizeWallpaperId(w.name))
         if (!isFav) return false
       }
 
-      // Search query
-      if (!pickerSearch.trim()) return true
-      const query = pickerSearch.toLowerCase().trim()
-      const matchesName = w.name.toLowerCase().includes(query)
-      const matchesCategory = w.category?.toLowerCase().includes(query)
-      const matchesPlatform = w.platform?.toLowerCase().includes(query)
-      return matchesName || matchesCategory || matchesPlatform
+      if (!query) return true
+      return (
+        w.name.toLowerCase().includes(query) ||
+        Boolean(w.category?.toLowerCase().includes(query)) ||
+        Boolean(w.platform?.toLowerCase().includes(query))
+      )
     })
-  }, [allWallpapers, pickerFilter, favorites, pickerSearch])
+  }, [allWallpapers, pickerFilter, favoriteIdSet, pickerSearch])
 
   // Wallpaper category and count breakdown for the picker
   const pickerCounts = useMemo(() => {
@@ -505,13 +519,16 @@ export default function ProfileClient() {
     for (const w of list) {
       if (w.platform === "Mobile") mobile++
       if (w.platform === "Desktop") desktop++
-      if (favorites.some((favId) => isIdMatching(favId, w.sha) || isIdMatching(favId, w.name))) {
+      if (
+        favoriteIdSet.has(normalizeWallpaperId(w.sha)) ||
+        favoriteIdSet.has(normalizeWallpaperId(w.name))
+      ) {
         favCount++
       }
     }
 
     return { total: list.length, mobile, desktop, favCount }
-  }, [allWallpapers, favorites])
+  }, [allWallpapers, favoriteIdSet])
 
   // Sentinel IntersectionObserver for infinite scrolling inside the modal
   useEffect(() => {

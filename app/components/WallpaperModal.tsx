@@ -74,16 +74,18 @@ function SmartImage({
   );
 }
 import Image from "next/image"  // This is the Next.js Image component
+import dynamic from "next/dynamic"
 import { Download, Share2, ChevronLeft, ChevronRight, X, Minus, Plus, Heart, Loader2, Images, Check, Maximize2 } from "lucide-react"
 import Link from "next/link"
-import SimilarWallpapers from "./SimilarWallpapers"
 import { shouldDisableBlurEffects, getCdnFallbackUrl } from "@/lib/utils"
 import { useBackHandler } from "@/hooks/use-back-handler"
 import { useFavorites } from "@/hooks/use-favorites"
 import { trackDownload } from "@/lib/analytics"
 import { formatDownloadCount } from "@/lib/ui-state-helpers"
-import type { SakugaButtonElement } from "@/types/sakuga"
 import { showSakugaToast } from "@/lib/toast"
+
+const preloadSimilarWallpapers = () => import("./SimilarWallpapers")
+const SimilarWallpapers = dynamic(preloadSimilarWallpapers, { ssr: false })
 
 export interface Wallpaper {
   sha: string
@@ -139,7 +141,6 @@ export default function WallpaperModal({
   const [isImageLoaded, setIsImageLoaded] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const modalRef = useRef<HTMLDivElement>(null)
-  const downloadButtonRef = useRef<SakugaButtonElement>(null)
   const [isDownloading, setIsDownloading] = useState(false)
   const [isDownloaded, setIsDownloaded] = useState(false)
   const [isHighQuality, setIsHighQuality] = useState(false)
@@ -194,36 +195,49 @@ export default function WallpaperModal({
     priority: 2 // Higher priority than basic modals
   })
 
-  // Responsive viewport helpers
+  // Notify BackToTop when modal opens/closes without a document-wide MutationObserver
   useEffect(() => {
+    if (typeof window === 'undefined') return
+    window.dispatchEvent(new CustomEvent('wallwidgy-modal-change'))
+    return () => {
+      window.dispatchEvent(new CustomEvent('wallwidgy-modal-change'))
+    }
+  }, [isOpen])
+
+  // Responsive viewport helpers (rAF-throttled)
+  useEffect(() => {
+    let rafId = 0
     const updateViewport = () => {
-      setIsMobile(window.innerWidth < 768)
+      rafId = 0
+      const nextMobile = window.innerWidth < 768
+      setIsMobile((prev) => (prev === nextMobile ? prev : nextMobile))
+    }
+
+    const scheduleResize = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(updateViewport)
     }
     
     // Check if we should disable blur effects
     setDisableBlur(shouldDisableBlurEffects())
     
     updateViewport()
-    window.addEventListener('resize', updateViewport)
-    return () => window.removeEventListener('resize', updateViewport)
+    window.addEventListener('resize', scheduleResize, { passive: true })
+    return () => {
+      window.removeEventListener('resize', scheduleResize)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
   }, [])
 
-  // Ensure Sakuga button and toast custom elements are loaded
+  // Ensure Sakuga toast custom element is loaded if modal opens early
   useEffect(() => {
     if (typeof window === 'undefined') return
-    if (!window.customElements?.get('sakuga-button')) {
-      const existing = document.querySelector('script[src="/button.js"]')
-      if (!existing) {
-        const script = document.createElement('script')
-        script.src = '/button.js'
-        document.head.appendChild(script)
-      }
-    }
     if (!window.customElements?.get('sakuga-toast')) {
       const existing = document.querySelector('script[src="/toast.js"]')
       if (!existing) {
         const script = document.createElement('script')
         script.src = '/toast.js'
+        script.async = true
         document.head.appendChild(script)
       }
     }
@@ -301,6 +315,7 @@ export default function WallpaperModal({
       cancelled = true;
       img.onload = null;
       img.onerror = null;
+      img.src = '';
     };
   }, [isOpen, currentWallpaper, isPreviewLoaded]);
 
@@ -689,11 +704,12 @@ export default function WallpaperModal({
         </div>
       </div>
 
-      {/* Similar Wallpapers Modal */}
-      <SimilarWallpapers 
-        currentWallpaper={currentWallpaper}
-        isVisible={showSimilarWallpapers}
-        onClose={() => setShowSimilarWallpapers(false)}
+      {/* Similar Wallpapers Modal (lazy-loaded on demand) */}
+      {showSimilarWallpapers && (
+        <SimilarWallpapers 
+          currentWallpaper={currentWallpaper}
+          isVisible={showSimilarWallpapers}
+          onClose={() => setShowSimilarWallpapers(false)}
         onSelectWallpaper={(newWallpaper) => {
           // Close the similar wallpapers tray
           setShowSimilarWallpapers(false);
@@ -724,7 +740,8 @@ export default function WallpaperModal({
           setCurrentWallpaper(completeWallpaper);
           onSelectWallpaper?.(completeWallpaper);
         }}
-      />
+        />
+      )}
 
       {/* Top header with back button and info */}
       <div 
@@ -921,6 +938,8 @@ export default function WallpaperModal({
           {/* Similar Wallpapers button */}
           <button
             type="button"
+            onMouseEnter={() => { void preloadSimilarWallpapers() }}
+            onFocus={() => { void preloadSimilarWallpapers() }}
             onClick={() => setShowSimilarWallpapers(prev => !prev)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer select-none ${
               showSimilarWallpapers

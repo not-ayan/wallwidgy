@@ -1,4 +1,4 @@
-import { isIdMatching, normalizeWallpaperId } from './favorites-state'
+import { isIdMatching, normalizeWallpaperId, createNormalizedIdSet } from './favorites-state'
 
 export interface FilterableWallpaper {
   sha: string
@@ -136,9 +136,13 @@ export function filterWallpapersList<T extends FilterableWallpaper>(
   } = options
 
   if (favoriteIds !== undefined) {
-    list = list.filter((wallpaper) =>
-      favoriteIds.some((favId) => isIdMatching(favId, wallpaper.sha) || isIdMatching(favId, wallpaper.name))
-    )
+    const favSet = createNormalizedIdSet(favoriteIds)
+    list = list.filter((wallpaper) => {
+      const shaNorm = wallpaper.sha ? normalizeWallpaperId(wallpaper.sha) : ''
+      if (shaNorm && favSet.has(shaNorm)) return true
+      const nameNorm = wallpaper.name ? normalizeWallpaperId(wallpaper.name) : ''
+      return Boolean(nameNorm && favSet.has(nameNorm))
+    })
   }
 
   if (platformFilter !== 'all') {
@@ -146,7 +150,8 @@ export function filterWallpapersList<T extends FilterableWallpaper>(
   }
 
   if (selectedCategories.length > 0) {
-    list = list.filter((wallpaper) => Boolean(wallpaper.category && selectedCategories.includes(wallpaper.category)))
+    const categorySet = new Set(selectedCategories)
+    list = list.filter((wallpaper) => Boolean(wallpaper.category && categorySet.has(wallpaper.category)))
   }
 
   if (colorFilter) {
@@ -155,9 +160,13 @@ export function filterWallpapersList<T extends FilterableWallpaper>(
   }
 
   if (sortByPopular) {
-    list = [...list].sort(
-      (a, b) => computePopularityScore(b, downloadCounts) - computePopularityScore(a, downloadCounts)
-    )
+    // Schwartzian transform: compute each item's popularity score once in O(N) instead of O(N log N)
+    const scored = list.map((item) => ({
+      item,
+      score: computePopularityScore(item, downloadCounts),
+    }))
+    scored.sort((a, b) => b.score - a.score)
+    list = scored.map((entry) => entry.item)
   }
 
   return list
@@ -229,12 +238,20 @@ export function selectLatestUnreadToast<T extends { id: string; timestamp: strin
   readIds: string[],
   dismissedIds: string[]
 ): T | null {
-  const unread = items.filter((n) => !readIds.includes(n.id) && !dismissedIds.includes(n.id))
-  if (unread.length === 0) return null
-  const sorted = [...unread].sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-  )
-  return sorted[0] || null
+  const readSet = new Set(readIds)
+  const dismissedSet = new Set(dismissedIds)
+  let latestItem: T | null = null
+  let latestTs = -Infinity
+
+  for (const n of items) {
+    if (readSet.has(n.id) || dismissedSet.has(n.id)) continue
+    const ts = new Date(n.timestamp).getTime()
+    if (!latestItem || ts > latestTs) {
+      latestItem = n
+      latestTs = ts
+    }
+  }
+  return latestItem
 }
 
 const uiStateHelpers = {

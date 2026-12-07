@@ -512,6 +512,19 @@ sakuga-toast::part(close):hover {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animated-gradient,
+  .gradient-border::before,
+  .title-animation,
+  .loader:before,
+  .loader:after {
+    animation: none !important;
+  }
+  .title-animation {
+    opacity: 1 !important;
+  }
+}
+
 
 
 

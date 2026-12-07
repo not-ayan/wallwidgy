@@ -7,27 +7,30 @@ export default function BackToTop() {
   const [isVisible, setIsVisible] = useState(false)
 
   useEffect(() => {
-    const toggleVisibility = () => {
-      const isModalOpen = !!document.getElementById('wallpaper-modal')
-      if (window.scrollY > 300 && !isModalOpen) {
-        setIsVisible(true)
-      } else {
-        setIsVisible(false)
-      }
+    let rafId = 0
+
+    const updateVisibility = () => {
+      rafId = 0
+      const isModalOpen = Boolean(document.getElementById('wallpaper-modal'))
+      const nextVisible = window.scrollY > 300 && !isModalOpen
+      setIsVisible((prev) => (prev === nextVisible ? prev : nextVisible))
     }
 
-    window.addEventListener('scroll', toggleVisibility)
+    const scheduleCheck = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(updateVisibility)
+    }
 
-    // Watch for modal being mounted/unmounted in the DOM
-    const observer = new MutationObserver(toggleVisibility)
-    observer.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('scroll', scheduleCheck, { passive: true })
+    window.addEventListener('wallwidgy-modal-change', scheduleCheck)
 
     // Check visibility initially
-    toggleVisibility()
+    updateVisibility()
 
     return () => {
-      window.removeEventListener('scroll', toggleVisibility)
-      observer.disconnect()
+      window.removeEventListener('scroll', scheduleCheck)
+      window.removeEventListener('wallwidgy-modal-change', scheduleCheck)
+      if (rafId) window.cancelAnimationFrame(rafId)
     }
   }, [])
 

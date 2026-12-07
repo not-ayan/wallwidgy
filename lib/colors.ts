@@ -1,3 +1,5 @@
+import { fetchIndexJson } from './wallpapers'
+
 let cachedColors: any[] | null = null
 let lastFetchedColorsTime = 0
 let colorsFetchPromise: Promise<any[]> | null = null
@@ -59,6 +61,35 @@ export async function fetchColorsWithSingleFlight(): Promise<any[]> {
       if (!tagsResponse.ok) {
         if (cachedColors && cachedColors.length > 0) {
           return cachedColors
+        }
+        // Fallback: derive colors from index.json when tags.json is unavailable (e.g. 404)
+        const indexData = await fetchIndexJson()
+        if (Array.isArray(indexData) && indexData.length > 0) {
+          const derivedSet = new Set<string>()
+          for (const item of indexData) {
+            const p = item?.data?.primary_colors
+            const s = item?.data?.secondary_colors
+            for (const src of [p, s]) {
+              if (Array.isArray(src)) {
+                for (const c of src) {
+                  if (typeof c === 'string' && c.trim()) derivedSet.add(c.trim().toLowerCase())
+                }
+              } else if (typeof src === 'string') {
+                for (const c of src.split(/[\s,]+/)) {
+                  if (c) derivedSet.add(c.toLowerCase())
+                }
+              }
+            }
+          }
+          if (derivedSet.size > 0) {
+            const derivedColors = Array.from(derivedSet).map(color => ({
+              name: color,
+              hex: getColorHex(color),
+            }))
+            cachedColors = derivedColors
+            lastFetchedColorsTime = Date.now()
+            return derivedColors
+          }
         }
         throw new Error(`Failed to fetch tags.json: ${tagsResponse.status}`)
       }

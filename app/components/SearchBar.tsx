@@ -1,9 +1,12 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import dynamic from "next/dynamic"
 import { Search } from "lucide-react"
 import { useBackHandler } from "@/hooks/use-back-handler"
-import InteractiveSearch from "./InteractiveSearch"
+
+const preloadInteractiveSearch = () => import("./InteractiveSearch")
+const InteractiveSearch = dynamic(preloadInteractiveSearch, { ssr: false })
 
 export default function SearchBar() {
   const [isOpen, setIsOpen] = useState(false)
@@ -63,6 +66,8 @@ export default function SearchBar() {
       <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-full max-w-[90%] md:max-w-[88%] xl:max-w-[85%] px-4 md:px-6 lg:px-8 pointer-events-none z-40 flex justify-start md:justify-center">
         <button
           onClick={() => setIsOpen(true)}
+          onMouseEnter={() => { void preloadInteractiveSearch() }}
+          onFocus={() => { void preloadInteractiveSearch() }}
           className="pointer-events-auto group relative bg-[#0A0A0A] rounded-full flex items-center justify-center shadow-xl border border-white/10 hover:border-white/25 hover:bg-[#141414] transition-all duration-200 active:scale-95 w-10 h-10 md:w-auto md:h-10 md:px-4"
           aria-label="Search wallpapers"
         >

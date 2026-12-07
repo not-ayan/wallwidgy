@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { X, Copy, Link as LinkIcon, Check, LogIn } from "lucide-react"
 import { useBackHandler } from "@/hooks/use-back-handler"
 import { SignInButton } from "@clerk/nextjs"
 import { getRawWallpaperIndex } from "@/lib/wallpaper-store"
+import { createNormalizedIdSet, normalizeWallpaperId } from "@/lib/favorites-state"
 import { showSakugaToast } from "@/lib/toast"
 
 interface ShareFavoritesModalProps {
@@ -25,6 +26,13 @@ export default function ShareFavoritesModal({
   const [wallpaperLinks, setWallpaperLinks] = useState<{ name: string; url: string }[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [copiedProfile, setCopiedProfile] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
 
   // Handle browser back button when modal is open
   useBackHandler({
@@ -45,12 +53,16 @@ export default function ShareFavoritesModal({
       const data = await getRawWallpaperIndex()
       const origin = typeof window !== "undefined" ? window.location.origin : "https://wallwidgy.app"
 
-      const links = data
-        .filter((item: any) => favoriteIds.includes(item.file_name))
-        .map((item: any) => ({
-          name: item.file_name,
-          url: `${origin}/wallpaper/${encodeURIComponent(item.file_name)}`,
-        }))
+      const favSet = createNormalizedIdSet(favoriteIds)
+      const links: { name: string; url: string }[] = []
+      for (const item of data) {
+        if (item?.file_name && favSet.has(normalizeWallpaperId(item.file_name))) {
+          links.push({
+            name: item.file_name,
+            url: `${origin}/wallpaper/${encodeURIComponent(item.file_name)}`,
+          })
+        }
+      }
 
       setWallpaperLinks(links)
       setIsLoading(false)
@@ -99,7 +111,8 @@ export default function ShareFavoritesModal({
       await navigator.clipboard.writeText(shareUrl)
       setCopiedProfile(true)
       showSakugaToast("Profile link copied")
-      setTimeout(() => setCopiedProfile(false), 2000)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopiedProfile(false), 2000)
     } catch {
       showSakugaToast("Failed to copy link")
     }

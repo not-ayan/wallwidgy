@@ -1,15 +1,19 @@
 "use client"
 
 import { useState } from "react"
+import dynamic from "next/dynamic"
 import WallpaperGrid from "../components/WallpaperGrid"
 import { Heart } from "lucide-react"
 import Link from "next/link"
-import ShareFavoritesModal from "../components/ShareFavoritesModal"
 import Header from "../components/Header"
 import Footer from "../components/Footer"
 import BackToTop from "../components/BackToTop"
 import { useFavorites } from "@/hooks/use-favorites"
 import { useUser } from "@clerk/nextjs"
+
+const ShareFavoritesModal = dynamic(() => import("../components/ShareFavoritesModal"), {
+  ssr: false,
+})
 
 export default function FavoritesPage() {
   const { favorites, isLoading } = useFavorites()
@@ -49,13 +53,15 @@ export default function FavoritesPage() {
               disableContainer={true}
               onShareFavorites={() => setIsShareModalOpen(true)}
             />
-            <ShareFavoritesModal
-              isOpen={isShareModalOpen}
-              onClose={() => setIsShareModalOpen(false)}
-              favoriteIds={favorites}
-              username={user?.username}
-              isSignedIn={isSignedIn}
-            />
+            {isShareModalOpen && (
+              <ShareFavoritesModal
+                isOpen={isShareModalOpen}
+                onClose={() => setIsShareModalOpen(false)}
+                favoriteIds={favorites}
+                username={user?.username}
+                isSignedIn={isSignedIn}
+              />
+            )}
           </>
         ) : (
           <div className="py-24 text-center max-w-md mx-auto">

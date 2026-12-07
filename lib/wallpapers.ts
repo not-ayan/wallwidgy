@@ -47,7 +47,8 @@ function processData(rawData: any[]) {
   }))
 
   cachedCleanData = cleanData
-  cachedCleanJsonString = JSON.stringify(cleanData)
+  // Compute serialized JSON lazily only when /api/wallpapers/index needs the string
+  cachedCleanJsonString = null
 
   const map = new Map<string, any>()
   for (const item of rawData) {
@@ -63,6 +64,11 @@ function processData(rawData: any[]) {
   lastFetchedTime = Date.now()
 }
 
+const INDEX_SOURCES = [
+  'https://raw.githubusercontent.com/not-ayan/storage/main/index.json',
+  'https://cdn.jsdelivr.net/gh/not-ayan/storage@main/index.json',
+] as const
+
 export async function fetchIndexJson(): Promise<any[]> {
   const now = Date.now()
   if (cachedRawData && cachedRawData.length > 0 && (now - lastFetchedTime < CACHE_TTL)) {
@@ -73,25 +79,33 @@ export async function fetchIndexJson(): Promise<any[]> {
   }
 
   fetchPromise = (async () => {
+    let lastError: unknown = null
     try {
-      const response = await fetch('https://raw.githubusercontent.com/not-ayan/storage/main/index.json', {
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'WallWidgy/1.0',
-        },
-      })
-      if (!response.ok) {
-        throw new Error(`Failed to load index.json from GitHub, status: ${response.status}`)
+      for (const sourceUrl of INDEX_SOURCES) {
+        try {
+          const response = await fetch(sourceUrl, {
+            headers: {
+              'Accept': 'application/json',
+              'User-Agent': 'WallWidgy/1.0',
+            },
+          })
+          if (!response.ok) {
+            lastError = new Error(`Failed to load index.json from GitHub, status: ${response.status}`)
+            continue
+          }
+          const data = await response.json()
+          if (Array.isArray(data) && data.length > 0) {
+            processData(data)
+            return data
+          }
+        } catch (err) {
+          lastError = err
+        }
       }
-      const data = await response.json()
-      if (Array.isArray(data) && data.length > 0) {
-        processData(data)
-        return data
+      if (lastError) {
+        console.error("Error fetching index.json in fetchIndexJson:", lastError)
       }
       return cachedRawData || []
-    } catch (error) {
-      console.error("Error fetching index.json in fetchIndexJson:", error)
-      return cachedRawData || [] // Return stale cache if available, otherwise empty array
     } finally {
       fetchPromise = null
     }
@@ -105,8 +119,14 @@ export async function fetchCleanIndexString(): Promise<string> {
   if (cachedCleanJsonString && (now - lastFetchedTime < CACHE_TTL)) {
     return cachedCleanJsonString
   }
-  await fetchIndexJson()
-  return cachedCleanJsonString || '[]'
+  if (!cachedCleanData || (now - lastFetchedTime >= CACHE_TTL)) {
+    await fetchIndexJson()
+  }
+  if (!cachedCleanData) return '[]'
+  if (!cachedCleanJsonString) {
+    cachedCleanJsonString = JSON.stringify(cachedCleanData)
+  }
+  return cachedCleanJsonString
 }
 
 export async function fetchCleanIndexJson(): Promise<any[]> {

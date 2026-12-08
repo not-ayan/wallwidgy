@@ -35,6 +35,7 @@ import {
   getWallpaperDownloadCount,
   getDisplayDownloadCount,
   formatDownloadCount,
+  resolveResponsiveLayoutMode,
 } from "@/lib/ui-state-helpers"
 import { showSakugaToast } from "@/lib/toast"
 import { getCdnFallbackUrl } from "@/lib/utils"
@@ -239,9 +240,8 @@ const WallpaperCard = React.memo(({
       onMouseEnter={handlePreloadModal}
     >
       <div
-        className={`group relative ${
-          isPortraitAspect ? 'aspect-[9/16]' : 'aspect-[3/2]'
-        } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
+        className={`group relative ${isPortraitAspect ? 'aspect-[9/16]' : 'aspect-[3/2]'
+          } overflow-hidden rounded-2xl bg-white/5 transition-all ${isMobile ? 'duration-300' : 'duration-500'} hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
         style={{ contain: "layout style paint" }}
       >
         <StableImageComponent wallpaper={wallpaper} index={index} isMobile={isMobile} />
@@ -281,11 +281,10 @@ const WallpaperCard = React.memo(({
                 onToggleSelect(wallpaper.sha);
                 return false;
               }}
-              className={`p-2 rounded-full ${
-                isSelected
-                  ? "bg-[#EDEDED] text-black"
-                  : "bg-black/60 text-white hover:bg-black/70"
-              } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
+              className={`p-2 rounded-full ${isSelected
+                ? "bg-[#EDEDED] text-black"
+                : "bg-black/60 text-white hover:bg-black/70"
+                } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
             >
               <Download className="w-4 h-4" />
             </button>
@@ -297,11 +296,10 @@ const WallpaperCard = React.memo(({
                 onFavorite(wallpaper);
                 return false;
               }}
-              className={`p-2 rounded-full ${
-                isFav
-                  ? "bg-black/60 text-rose-400"
-                  : "bg-black/60 text-white hover:bg-black/70"
-              } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
+              className={`p-2 rounded-full ${isFav
+                ? "bg-black/60 text-rose-400"
+                : "bg-black/60 text-white hover:bg-black/70"
+                } backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10`}
               style={{ transitionDelay: isMobile ? '0ms' : '50ms' }}
             >
               <Heart className={`w-4 h-4 ${isFav ? "fill-rose-400" : ""}`} />
@@ -409,7 +407,6 @@ export default function WallpaperGrid({
   const [selectedWallpaper, setSelectedWallpaper] = useState<Wallpaper | null>(null)
   const [filter, setFilter] = useState<"all" | "desktop" | "mobile">("all")
   const [displayedWallpapers, setDisplayedWallpapers] = useState<Wallpaper[]>([])
-  const [hasMore, setHasMore] = useState(true)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   const initialLoadSize = 40
   const loadMoreSize = 20
@@ -420,6 +417,10 @@ export default function WallpaperGrid({
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [downloadInfo, setDownloadInfo] = useState({ fileName: "", fileType: "" });
   const [layoutMode, setLayoutMode] = useState<"masonry" | "grid">("masonry");
+  const layoutModeRef = useRef<"masonry" | "grid">("masonry");
+  layoutModeRef.current = layoutMode;
+  const hasManualLayoutRef = useRef(false);
+  const lastViewportWidthRef = useRef<number | null>(null);
   const [isMobileDevice, setIsMobileDevice] = useState(false);
   const [adHidden, setAdHidden] = useState(false);
   const handleAdHide = useCallback(() => setAdHidden(true), []);
@@ -488,22 +489,36 @@ export default function WallpaperGrid({
 
   const selectedWallpaperSet = useMemo(() => new Set(selectedWallpapers), [selectedWallpapers]);
 
+  const hasMore = displayedWallpapers.length < filteredWallpapers.length;
+
   useEffect(() => {
     setDisplayedWallpapers(filteredWallpapers.slice(0, initialLoadSize));
-    setHasMore(filteredWallpapers.length > initialLoadSize);
   }, [filteredWallpapers]);
 
-  // Auto-select layout based on device type (rAF-throttled)
+  const handleLayoutChange = useCallback((mode: "masonry" | "grid") => {
+    hasManualLayoutRef.current = true;
+    setLayoutMode(mode);
+  }, []);
+
+  // Auto-select layout only on mount or breakpoint crossings when user has not overridden it.
+  // Ignores height-only resize events caused by mobile browser toolbars hiding/showing on scroll.
   useEffect(() => {
     let rafId = 0;
     const checkDeviceType = () => {
       rafId = 0;
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-      setIsMobileDevice((prev) => (prev === isMobile ? prev : isMobile));
-      setLayoutMode((prev) => {
-        const next = isMobile ? "grid" : "masonry";
-        return prev === next ? prev : next;
+      if (typeof window === 'undefined') return;
+      const width = window.innerWidth;
+      const result = resolveResponsiveLayoutMode({
+        prevWidth: lastViewportWidthRef.current,
+        nextWidth: width,
+        currentLayout: layoutModeRef.current,
+        hasManualOverride: hasManualLayoutRef.current,
       });
+      if (!result.shouldUpdate) return;
+
+      lastViewportWidthRef.current = width;
+      setIsMobileDevice((prev) => (prev === result.isMobile ? prev : result.isMobile));
+      setLayoutMode((prev) => (prev === result.layoutMode ? prev : result.layoutMode));
     };
 
     const scheduleResize = () => {
@@ -535,8 +550,7 @@ export default function WallpaperGrid({
     if (isLoading || !hasMore) return;
 
     setDisplayedWallpapers((prev) => {
-      const { next, hasMore: nextHasMore } = appendPaginationSlice(prev, filteredWallpapers, loadMoreSize);
-      setHasMore(nextHasMore);
+      const { next } = appendPaginationSlice(prev, filteredWallpapers, loadMoreSize);
       return next;
     });
   }, [filteredWallpapers, isLoading, hasMore, loadMoreSize]);
@@ -608,7 +622,7 @@ export default function WallpaperGrid({
       setFilter(newFilter);
       if (newFilter === "mobile") {
         setLayoutMode("masonry");
-      } else {
+      } else if (!hasManualLayoutRef.current) {
         const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
         setLayoutMode(isMobile ? "grid" : "masonry");
       }
@@ -740,7 +754,7 @@ export default function WallpaperGrid({
   const handleShare = useCallback((wallpaper: Wallpaper) => {
     try {
       const shareUrl = `${window.location.origin}/wallpaper/${encodeURIComponent(wallpaper.sha)}`;
-      
+
       if (navigator.share) {
         navigator.share({
           title: "Wallpaper",
@@ -903,30 +917,27 @@ export default function WallpaperGrid({
               <button
                 type="button"
                 onClick={handleClearCategories}
-                className={`px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${
-                  selectedCategories.length === 0 && !isPopular
-                    ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                    : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                }`}
+                className={`px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${selectedCategories.length === 0 && !isPopular
+                  ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                  : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                  }`}
               >
                 All Wallpapers
               </button>
-              
+
               {/* Popular Button (Desktop) */}
               <button
                 type="button"
                 onClick={handleTogglePopular}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${
-                  isPopular
-                    ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                    : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                }`}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${isPopular
+                  ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                  : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                  }`}
                 title="View popular wallpapers"
               >
                 <Flame
-                  className={`w-3.5 h-3.5 transition-colors ${
-                    isPopular ? "text-black fill-current" : "text-[#8E8E8E]"
-                  }`}
+                  className={`w-3.5 h-3.5 transition-colors ${isPopular ? "text-black fill-current" : "text-[#8E8E8E]"
+                    }`}
                 />
                 <span>Popular</span>
               </button>
@@ -935,17 +946,16 @@ export default function WallpaperGrid({
                 const categoryTag = `#${category.id}`
                 const isSelected = selectedCategories.includes(categoryTag)
                 const Icon = category.icon
-                
+
                 return (
                   <button
                     key={category.id}
                     type="button"
                     onClick={() => handleToggleCategory(categoryTag)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${
-                      isSelected
-                        ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                        : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                    }`}
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${isSelected
+                      ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                      : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                      }`}
                   >
                     <Icon className={`w-3 h-3 ${isSelected ? "text-black" : "text-[#8E8E8E]"}`} />
                     <span>{category.name}</span>
@@ -963,23 +973,21 @@ export default function WallpaperGrid({
               </span>
               <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-1 border border-white/[0.08]">
                 <button
-                  onClick={() => setLayoutMode("masonry")}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                    layoutMode === "masonry"
-                      ? "bg-[#EDEDED] text-black shadow-xs"
-                      : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                  }`}
+                  onClick={() => handleLayoutChange("masonry")}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${layoutMode === "masonry"
+                    ? "bg-[#EDEDED] text-black shadow-xs"
+                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                    }`}
                   title="Masonry layout"
                 >
                   Masonry
                 </button>
                 <button
-                  onClick={() => setLayoutMode("grid")}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                    layoutMode === "grid"
-                      ? "bg-[#EDEDED] text-black shadow-xs"
-                      : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                  }`}
+                  onClick={() => handleLayoutChange("grid")}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${layoutMode === "grid"
+                    ? "bg-[#EDEDED] text-black shadow-xs"
+                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                    }`}
                   title="Grid layout"
                 >
                   Grid
@@ -1020,23 +1028,21 @@ export default function WallpaperGrid({
               <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-0.5 border border-white/[0.08]">
                 <button
                   type="button"
-                  onClick={() => setLayoutMode("masonry")}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${
-                    layoutMode === "masonry"
-                      ? "bg-[#EDEDED] text-black shadow-xs font-medium"
-                      : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                  }`}
+                  onClick={() => handleLayoutChange("masonry")}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${layoutMode === "masonry"
+                    ? "bg-[#EDEDED] text-black shadow-xs font-medium"
+                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                    }`}
                 >
                   Masonry
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLayoutMode("grid")}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${
-                    layoutMode === "grid"
-                      ? "bg-[#EDEDED] text-black shadow-xs font-medium"
-                      : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                  }`}
+                  onClick={() => handleLayoutChange("grid")}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${layoutMode === "grid"
+                    ? "bg-[#EDEDED] text-black shadow-xs font-medium"
+                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                    }`}
                 >
                   Grid
                 </button>
@@ -1053,11 +1059,10 @@ export default function WallpaperGrid({
               <button
                 type="button"
                 onClick={handleClearCategories}
-                className={`flex-shrink-0 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${
-                  selectedCategories.length === 0 && !isPopular
-                    ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                    : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                }`}
+                className={`flex-shrink-0 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${selectedCategories.length === 0 && !isPopular
+                  ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                  : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                  }`}
               >
                 All
               </button>
@@ -1066,36 +1071,33 @@ export default function WallpaperGrid({
               <button
                 type="button"
                 onClick={handleTogglePopular}
-                className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${
-                  isPopular
-                    ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                    : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                }`}
+                className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${isPopular
+                  ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                  : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                  }`}
                 title="View popular wallpapers"
               >
                 <Flame
-                  className={`w-3 h-3 transition-colors ${
-                    isPopular ? "text-black fill-current" : "text-[#8E8E8E]"
-                  }`}
+                  className={`w-3 h-3 transition-colors ${isPopular ? "text-black fill-current" : "text-[#8E8E8E]"
+                    }`}
                 />
                 <span>Popular</span>
               </button>
-              
+
               {CATEGORY_LIST.map((category) => {
                 const categoryTag = `#${category.id}`
                 const isSelected = selectedCategories.includes(categoryTag)
                 const Icon = category.icon
-                
+
                 return (
                   <button
                     key={category.id}
                     type="button"
                     onClick={() => handleToggleCategory(categoryTag)}
-                    className={`flex-shrink-0 flex items-center gap-1 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${
-                      isSelected
-                        ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                        : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                    }`}
+                    className={`flex-shrink-0 flex items-center gap-1 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${isSelected
+                      ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                      : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                      }`}
                   >
                     <Icon className={`w-3 h-3 ${isSelected ? "text-black" : "text-[#8E8E8E]"}`} />
                     <span>{category.name}</span>
@@ -1118,11 +1120,10 @@ export default function WallpaperGrid({
                   key={tab}
                   type="button"
                   onClick={() => handleFilterChange(tab)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize ${
-                    isActive
-                      ? "bg-[#EDEDED] text-black shadow-xs font-medium"
-                      : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                  }`}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize ${isActive
+                    ? "bg-[#EDEDED] text-black shadow-xs font-medium"
+                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                    }`}
                 >
                   {tab === "all" ? "All" : tab === "desktop" ? "Desktop" : "Mobile"}
                 </button>
@@ -1173,9 +1174,9 @@ export default function WallpaperGrid({
           No {filter !== "all" ? filter : ""} favorites in your collection.
         </div>
       )}
-      
 
-      
+
+
       {layoutMode === "masonry" ? (
         <Masonry
           breakpointCols={breakpointColumnsObj}
@@ -1196,11 +1197,10 @@ export default function WallpaperGrid({
         </Masonry>
       ) : (
         <div
-          className={`grid gap-4 sm:gap-6 ${
-            filter === "mobile"
-              ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-              : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-          }`}
+          className={`grid gap-4 sm:gap-6 ${filter === "mobile"
+            ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+            : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+            }`}
         >
           {feedItems.map((item) =>
             item.kind === "ad" ? (
@@ -1218,10 +1218,10 @@ export default function WallpaperGrid({
 
       {/* Only show download button if not currently downloading */}
       {selectedWallpapers.length > 0 && !isDownloading && (
-          <div
-            className="fixed left-1/2 -translate-x-1/2 z-50"
-            style={{ bottom: '80px' }}
-          >
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-50"
+          style={{ bottom: '80px' }}
+        >
           <button
             onClick={downloadSelectedWallpapers}
             className="bg-[#EDEDED] hover:bg-white text-black px-4 py-2 rounded-full transition-all text-xs font-medium flex items-center gap-2 shadow-2xl border border-white/20"
@@ -1235,29 +1235,28 @@ export default function WallpaperGrid({
 
       {!favoriteIds && !hideBottomFilter && (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-full max-w-[90%] md:max-w-[88%] xl:max-w-[85%] px-4 sm:px-6 lg:px-8 pointer-events-none z-50 flex justify-center md:justify-start">
-          <div 
+          <div
             className="pointer-events-auto relative flex bg-[#0A0A0A]/95 backdrop-blur-md rounded-full p-1 border border-white/[0.08] shadow-2xl h-10 items-center transition-all duration-300"
             style={{
               width: isMobileDevice ? "210px" : "260px"
             }}
           >
             {/* Sliding Indicator */}
-            <div 
+            <div
               className="absolute top-[4px] bottom-[4px] bg-[#EDEDED] rounded-full transition-all duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] shadow-xs"
               style={{
                 left: filter === "all" ? "4px" : filter === "desktop" ? (isMobileDevice ? "71px" : "88px") : (isMobileDevice ? "138px" : "172px"),
                 width: isMobileDevice ? "67px" : "84px"
               }}
             />
-            
+
             <button
               onClick={() => handleFilterChange("all")}
               style={{
                 width: isMobileDevice ? "67px" : "84px"
               }}
-              className={`h-full rounded-full z-10 flex items-center justify-center text-xs transition-colors duration-200 ${
-                filter === "all" ? "text-black font-medium" : "text-[#8E8E8E] hover:text-[#EDEDED]"
-              }`}
+              className={`h-full rounded-full z-10 flex items-center justify-center text-xs transition-colors duration-200 ${filter === "all" ? "text-black font-medium" : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                }`}
             >
               All
             </button>
@@ -1266,9 +1265,8 @@ export default function WallpaperGrid({
               style={{
                 width: isMobileDevice ? "67px" : "84px"
               }}
-              className={`h-full rounded-full z-10 flex items-center justify-center text-xs transition-colors duration-200 ${
-                filter === "desktop" ? "text-black font-medium" : "text-[#8E8E8E] hover:text-[#EDEDED]"
-              }`}
+              className={`h-full rounded-full z-10 flex items-center justify-center text-xs transition-colors duration-200 ${filter === "desktop" ? "text-black font-medium" : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                }`}
             >
               Desktop
             </button>
@@ -1277,9 +1275,8 @@ export default function WallpaperGrid({
               style={{
                 width: isMobileDevice ? "67px" : "84px"
               }}
-              className={`h-full rounded-full z-10 flex items-center justify-center text-xs transition-colors duration-200 ${
-                filter === "mobile" ? "text-black font-medium" : "text-[#8E8E8E] hover:text-[#EDEDED]"
-              }`}
+              className={`h-full rounded-full z-10 flex items-center justify-center text-xs transition-colors duration-200 ${filter === "mobile" ? "text-black font-medium" : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                }`}
             >
               Mobile
             </button>
@@ -1297,7 +1294,7 @@ export default function WallpaperGrid({
         const modalDownloadCount = isPopular && currentFilteredIndex >= 0
           ? getResolvedDownloadCount(selectedWallpaper, popularDownloadCounts, currentFilteredIndex)
           : 0;
-        
+
         return (
           <WallpaperModal
             isOpen={true}

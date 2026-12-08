@@ -1,5 +1,49 @@
 import { isIdMatching, normalizeWallpaperId, createNormalizedIdSet } from './favorites-state'
 
+export type GridLayoutMode = 'masonry' | 'grid'
+
+export function resolveResponsiveLayoutMode(params: {
+  prevWidth: number | null
+  nextWidth: number
+  currentLayout: GridLayoutMode
+  hasManualOverride: boolean
+  breakpoint?: number
+}): { layoutMode: GridLayoutMode; isMobile: boolean; shouldUpdate: boolean } {
+  const breakpoint = params.breakpoint ?? 768
+  const isMobile = params.nextWidth < breakpoint
+
+  // Ignore height-only resize events (e.g. mobile browser address bar show/hide during scroll)
+  if (params.prevWidth !== null && params.prevWidth === params.nextWidth) {
+    return {
+      layoutMode: params.currentLayout,
+      isMobile,
+      shouldUpdate: false,
+    }
+  }
+
+  if (params.hasManualOverride) {
+    return {
+      layoutMode: params.currentLayout,
+      isMobile,
+      shouldUpdate: true,
+    }
+  }
+
+  const prevIsMobile = params.prevWidth === null ? null : params.prevWidth < breakpoint
+  const nextLayout: GridLayoutMode =
+    prevIsMobile === null || prevIsMobile !== isMobile
+      ? isMobile
+        ? 'grid'
+        : 'masonry'
+      : params.currentLayout
+
+  return {
+    layoutMode: nextLayout,
+    isMobile,
+    shouldUpdate: true,
+  }
+}
+
 export interface FilterableWallpaper {
   sha: string
   name: string
@@ -255,6 +299,7 @@ export function selectLatestUnreadToast<T extends { id: string; timestamp: strin
 }
 
 const uiStateHelpers = {
+  resolveResponsiveLayoutMode,
   buildDownloadCountMap,
   getWallpaperDownloadCount,
   getDisplayDownloadCount,

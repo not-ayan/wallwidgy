@@ -11,6 +11,7 @@ import {
   getWallpaperDownloadCount,
   getDisplayDownloadCount,
   formatDownloadCount,
+  resolveResponsiveLayoutMode,
 } from '../lib/ui-state-helpers'
 import { getCdnFallbackUrl } from '../lib/utils'
 
@@ -148,4 +149,53 @@ test('getCdnFallbackUrl maps jsDelivr GitHub URLs to raw.githubusercontent.com a
   )
   assert.equal(getCdnFallbackUrl(''), null)
   assert.equal(getCdnFallbackUrl(null), null)
+})
+
+test('resolveResponsiveLayoutMode preserves user masonry selection across mobile scroll resize events', () => {
+  // 1. Initial mount on mobile defaults to grid
+  const initialMobile = resolveResponsiveLayoutMode({
+    prevWidth: null,
+    nextWidth: 390,
+    currentLayout: 'masonry',
+    hasManualOverride: false,
+  })
+  assert.deepEqual(initialMobile, { layoutMode: 'grid', isMobile: true, shouldUpdate: true })
+
+  // 2. Mobile browser address bar hides on scroll -> resize fires with identical width (390px)
+  const heightOnlyScrollResize = resolveResponsiveLayoutMode({
+    prevWidth: 390,
+    nextWidth: 390,
+    currentLayout: 'masonry',
+    hasManualOverride: true,
+  })
+  assert.equal(heightOnlyScrollResize.shouldUpdate, false)
+  assert.equal(heightOnlyScrollResize.layoutMode, 'masonry')
+
+  // 3. Even if width changes slightly on mobile (or rotation crosses breakpoint), manual override is respected
+  const widthChangeWithOverride = resolveResponsiveLayoutMode({
+    prevWidth: 390,
+    nextWidth: 412,
+    currentLayout: 'masonry',
+    hasManualOverride: true,
+  })
+  assert.equal(widthChangeWithOverride.layoutMode, 'masonry')
+  assert.equal(widthChangeWithOverride.isMobile, true)
+
+  // 4. Switching to 'mobile' filter set masonry without layout toggle click; width tweak within <768 still keeps masonry
+  const mobileFilterWithoutToggle = resolveResponsiveLayoutMode({
+    prevWidth: 390,
+    nextWidth: 412,
+    currentLayout: 'masonry',
+    hasManualOverride: false,
+  })
+  assert.equal(mobileFilterWithoutToggle.layoutMode, 'masonry')
+
+  // 5. Crossing 768px breakpoint without manual override switches cleanly
+  const mobileToDesktop = resolveResponsiveLayoutMode({
+    prevWidth: 390,
+    nextWidth: 1024,
+    currentLayout: 'grid',
+    hasManualOverride: false,
+  })
+  assert.deepEqual(mobileToDesktop, { layoutMode: 'masonry', isMobile: false, shouldUpdate: true })
 })

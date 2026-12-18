@@ -13,6 +13,8 @@ import {
   UserButton,
 } from "@clerk/nextjs"
 
+const NEWS_DOT_SEEN_KEY = "wallwidgy_news_dot_seen_v1"
+
 interface HeaderProps {
   showBackButton?: boolean
   backUrl?: string
@@ -20,7 +22,8 @@ interface HeaderProps {
 
 export default function Header({ showBackButton = false, backUrl = "/" }: HeaderProps) {
   const pathname = usePathname()
-  const showNewsDot = pathname !== "/news"
+  const [hasSeenNewsDot, setHasSeenNewsDot] = useState(true)
+  const showNewsDot = pathname !== "/news" && !hasSeenNewsDot
   const [disableBlur, setDisableBlur] = useState(false)
   const [isVisible, setIsVisible] = useState(true)
   const lastScrollYRef = useRef(0)
@@ -28,6 +31,28 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
   useEffect(() => {
     setDisableBlur(shouldDisableBlurEffects())
   }, [])
+
+  useEffect(() => {
+    try {
+      if (pathname === "/news") {
+        window.localStorage.setItem(NEWS_DOT_SEEN_KEY, "1")
+        setHasSeenNewsDot(true)
+        return
+      }
+      setHasSeenNewsDot(window.localStorage.getItem(NEWS_DOT_SEEN_KEY) === "1")
+    } catch {
+      setHasSeenNewsDot(false)
+    }
+  }, [pathname])
+
+  const markNewsDotSeen = () => {
+    setHasSeenNewsDot(true)
+    try {
+      window.localStorage.setItem(NEWS_DOT_SEEN_KEY, "1")
+    } catch {
+      // Ignore storage failures in restricted browsing modes
+    }
+  }
 
   useEffect(() => {
     let rafId = 0
@@ -110,6 +135,7 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
               </Link>
               <Link
                 href={showNewsDot ? "/news#ad-note" : "/news"}
+                onClick={markNewsDotSeen}
                 className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
                 aria-label="Journal — Note on domain costs and ads"
                 title="Journal — About the single grid ad"

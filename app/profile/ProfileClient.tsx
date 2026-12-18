@@ -33,7 +33,18 @@ import {
   Battery,
   Pencil,
   Heart,
+  ShieldCheck,
 } from "lucide-react"
+
+interface ConnectedAppSession {
+  id: string
+  clientId: string
+  clientName: string
+  deviceName: string
+  scopes: string[]
+  lastUsedAt: number
+  createdAt: number
+}
 
 // Types
 export interface SetupItem {
@@ -240,6 +251,54 @@ export default function ProfileClient() {
   const [activeSetupIndex, setActiveSetupIndex] = useState<number>(0)
   const [isEditingName, setIsEditingName] = useState<boolean>(false)
   const [editingNameValue, setEditingNameValue] = useState<string>("")
+  const [connectedSessions, setConnectedSessions] = useState<ConnectedAppSession[]>([])
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false)
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !userId) {
+      setConnectedSessions([])
+      return
+    }
+    const controller = new AbortController()
+    setIsLoadingSessions(true)
+    fetch("/api/app-auth/sessions", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.sessions)) {
+          setConnectedSessions(data.sessions)
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.warn("Could not load connected app sessions:", err)
+        }
+      })
+      .finally(() => {
+        setIsLoadingSessions(false)
+      })
+    return () => controller.abort()
+  }, [isLoaded, isSignedIn, userId])
+
+  const handleRevokeConnectedSession = async (sessionId: string) => {
+    if (revokingSessionId) return
+    setRevokingSessionId(sessionId)
+    try {
+      const res = await fetch(`/api/app-auth/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+      })
+      if (res.ok) {
+        setConnectedSessions((prev) => prev.filter((s) => s.id !== sessionId))
+        showSakugaToast("Device access revoked")
+      } else {
+        showSakugaToast("Failed to revoke device access")
+      }
+    } catch {
+      showSakugaToast("Network error while revoking device")
+    } finally {
+      setRevokingSessionId(null)
+    }
+  }
 
   // Load setups scoped to user
   useEffect(() => {
@@ -1193,6 +1252,78 @@ export default function ProfileClient() {
             )}
           </div>
         </div>
+
+        {/* Connected Authorized Apps (Android / OAuth PKCE Devices) */}
+        {isSignedIn && (
+          <section className="mt-6 rounded-[20px] bg-[#141415] border border-white/[0.08] p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-white/[0.06]">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#232325] border border-white/[0.06] flex items-center justify-center">
+                  <ShieldCheck className="w-4 h-4 stroke-[1.5] text-[#A1A1A6]" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-medium text-[#EDEDED]">Connected apps</h2>
+                  <p className="text-xs text-[#85858b]">
+                    Devices authorized via WallWidgy browser sign-in
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-[#85858b]">
+                {connectedSessions.length} active
+              </span>
+            </div>
+
+            <div className="pt-4">
+              {isLoadingSessions ? (
+                <div className="py-3 text-xs font-mono text-[#85858b]">Loading connected devices</div>
+              ) : connectedSessions.length === 0 ? (
+                <p className="py-2 text-xs text-[#85858b]">
+                  No Android devices connected yet. Sign in from the Android app to link this account.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {connectedSessions.map((session) => (
+                    <div
+                      key={session.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#19191b] border border-white/[0.06]"
+                    >
+                      <div className="flex items-start sm:items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-[#232325] border border-white/[0.06] flex items-center justify-center shrink-0">
+                          <Smartphone className="w-4 h-4 stroke-[1.5] text-[#A1A1A6]" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#4cc38a] shrink-0" />
+                            <p className="text-sm font-medium text-[#EDEDED] truncate">
+                              {session.deviceName || session.clientName}
+                            </p>
+                          </div>
+                          <p className="text-xs text-[#85858b] truncate mt-0.5 tabular-nums">
+                            {session.scopes.join(", ")} · Active{" "}
+                            {new Intl.DateTimeFormat("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            }).format(new Date(session.lastUsedAt))}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={revokingSessionId === session.id}
+                        onClick={() => handleRevokeConnectedSession(session.id)}
+                        className="h-8 px-3 rounded-lg bg-[#232325] border border-white/[0.08] hover:border-[#e5484d]/40 hover:bg-[#e5484d]/10 text-xs font-medium text-[#e5484d] transition-[background-color,border-color] duration-150 disabled:opacity-50 self-start sm:self-auto shrink-0"
+                      >
+                        {revokingSessionId === session.id ? "Revoking" : "Revoke access"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* ======================================================== */}

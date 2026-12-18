@@ -4,12 +4,15 @@ export default clerkMiddleware()
 
 export const config = {
   matcher: [
-    // Execute Clerk middleware on routes that require server-side auth or user metadata
+    // Execute Clerk middleware on routes that require server-side browser auth or user metadata
     '/favorites(.*)',
     '/api/favorites(.*)',
     '/profile(.*)',
     '/api/profile(.*)',
     '/api/setups(.*)',
+    '/oauth(.*)',
+    '/api/app-auth/authorize',
+    '/api/app-auth/sessions(.*)',
   ],
 }
 

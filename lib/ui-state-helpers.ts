@@ -158,6 +158,22 @@ export function computePopularityScore(
   return base + is4K + colorWeight
 }
 
+export function shuffleWithSeed<T>(items: readonly T[], seed: number): T[] {
+  const result = items.slice()
+  let state = (seed >>> 0) || 1
+  for (let i = result.length - 1; i > 0; i--) {
+    state = (state + 0x6D2B79F5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    const rand = ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    const j = Math.floor(rand * (i + 1))
+    const tmp = result[i]
+    result[i] = result[j]
+    result[j] = tmp
+  }
+  return result
+}
+
 export function filterWallpapersList<T extends FilterableWallpaper>(
   wallpapers: T[],
   options: {
@@ -166,6 +182,8 @@ export function filterWallpapersList<T extends FilterableWallpaper>(
     selectedCategories?: string[]
     colorFilter?: string
     sortByPopular?: boolean
+    sortByRandom?: boolean
+    randomSeed?: number
     downloadCounts?: Map<string, number> | Record<string, number>
   }
 ): T[] {
@@ -176,6 +194,8 @@ export function filterWallpapersList<T extends FilterableWallpaper>(
     selectedCategories = [],
     colorFilter,
     sortByPopular = false,
+    sortByRandom = false,
+    randomSeed = 1,
     downloadCounts,
   } = options
 
@@ -211,6 +231,8 @@ export function filterWallpapersList<T extends FilterableWallpaper>(
     }))
     scored.sort((a, b) => b.score - a.score)
     list = scored.map((entry) => entry.item)
+  } else if (sortByRandom && list.length > 1) {
+    list = shuffleWithSeed(list, randomSeed)
   }
 
   return list

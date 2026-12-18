@@ -55,3 +55,17 @@ export function getCdnFallbackUrl(url?: string | null): string | null {
   const [, repo, ref, path] = match;
   return `https://raw.githubusercontent.com/${repo}/${ref}/${path}`;
 }
+
+export function getNextImageFallbackUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const jsdelivrMatch = url.match(/^https:\/\/(cdn|fastly|gcore)\.jsdelivr\.net\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/);
+  if (!jsdelivrMatch) return null;
+  const [, hostPrefix, repo, ref, path] = jsdelivrMatch;
+  if (hostPrefix === 'cdn') {
+    return `https://fastly.jsdelivr.net/gh/${repo}@${ref}/${path}`;
+  }
+  if (hostPrefix === 'fastly') {
+    return `https://gcore.jsdelivr.net/gh/${repo}@${ref}/${path}`;
+  }
+  return `https://raw.githubusercontent.com/${repo}/${ref}/${path}`;
+}

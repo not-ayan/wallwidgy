@@ -217,10 +217,10 @@ export default function WallpaperModal({
       if (rafId) return
       rafId = window.requestAnimationFrame(updateViewport)
     }
-    
+
     // Check if we should disable blur effects
     setDisableBlur(shouldDisableBlurEffects())
-    
+
     updateViewport()
     window.addEventListener('resize', scheduleResize, { passive: true })
     return () => {
@@ -359,17 +359,17 @@ export default function WallpaperModal({
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`)
       }
-      
+
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = url
-      
+
       // Extract file extension from the URL or Content-Type
       let fileExtension = currentWallpaper.download_url.split('.').pop()?.toLowerCase() || ''
       // Remove any query parameters from the extension
       fileExtension = fileExtension.split('?')[0]
-      
+
       // If no extension or invalid extension, determine from MIME type or default to jpg
       if (!fileExtension || fileExtension.length > 4) {
         const contentType = response.headers.get('Content-Type') || ''
@@ -384,14 +384,14 @@ export default function WallpaperModal({
           fileExtension = 'jpg'
         }
       }
-      
+
       // Ensure the filename has the correct extension
-      const fileName = currentWallpaper.name.includes('.') ? 
+      const fileName = currentWallpaper.name.includes('.') ?
         // If filename already has an extension, use it as is
-        currentWallpaper.name : 
+        currentWallpaper.name :
         // Otherwise add the extension
         `${currentWallpaper.name}.${fileExtension}`
-      
+
       link.download = fileName
       document.body.appendChild(link)
       link.click()
@@ -405,7 +405,7 @@ export default function WallpaperModal({
       console.error("Error downloading wallpaper:", error)
       console.error("Download URL was:", currentWallpaper.download_url)
       console.error("Full wallpaper object:", currentWallpaper)
-      
+
       // Try to provide more specific error messages
       if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
         showNotification("Network error - please check your connection")
@@ -600,18 +600,18 @@ export default function WallpaperModal({
         {/* Blurred background */}
         <div
           className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-30 md:opacity-30 transition-all duration-500 pointer-events-none"
-          style={{ 
+          style={{
             backgroundImage: `url(${currentWallpaper.preview_url})`,
             filter: disableBlur ? 'none' : 'blur(20px)',
-          }} 
+          }}
         />
-        <div 
+        <div
           className={`absolute inset-0 bg-black/70 ${disableBlur ? '' : 'backdrop-blur-2xl'} pointer-events-auto`}
           onPointerDown={handleBackdropPointerDown}
           onPointerUp={handleBackdropPointerUp}
           onClick={handleBackgroundClick}
         />
-        <div 
+        <div
           className="relative max-h-[100vh] md:max-h-[90vh] w-full md:w-auto md:max-w-[90vw] overflow-hidden md:rounded-2xl bg-transparent transition-all duration-300 ease-out pointer-events-auto"
           onClick={handleImageContainerClick}
         >
@@ -636,11 +636,11 @@ export default function WallpaperModal({
               }}
               onClick={handleImageContainerClick}
             >
-              <div 
+              <div
                 className="relative w-full h-full flex items-center justify-center"
                 onClick={handleImageContainerClick}
               >
-                <div 
+                <div
                   className="relative w-full h-full flex items-center justify-center"
                   onClick={handleImageContainerClick}
                 >
@@ -650,11 +650,9 @@ export default function WallpaperModal({
                     alt={currentWallpaper.name}
                     width={currentWallpaper.width}
                     height={currentWallpaper.height}
-                    className={`max-h-full max-w-full object-contain ${
-                      isMobile ? "" : "rounded-2xl"
-                    } ${
-                      isImageLoaded ? "opacity-100" : "opacity-0"
-                    } transition-opacity duration-300`}
+                    className={`max-h-full max-w-full object-contain ${isMobile ? "" : "rounded-2xl"
+                      } ${isImageLoaded ? "opacity-100" : "opacity-0"
+                      } transition-opacity duration-300`}
                     style={{
                       maxHeight: '100%',
                       maxWidth: '100%',
@@ -690,7 +688,7 @@ export default function WallpaperModal({
                 <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
               </div>
             )}
-            
+
             {/* Loading overlay for high quality image */}
             {isLoadingHighQuality && (
               <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-30 backdrop-blur-sm rounded-2xl">
@@ -706,51 +704,51 @@ export default function WallpaperModal({
 
       {/* Similar Wallpapers Modal (lazy-loaded on demand) */}
       {showSimilarWallpapers && (
-        <SimilarWallpapers 
+        <SimilarWallpapers
           currentWallpaper={currentWallpaper}
           isVisible={showSimilarWallpapers}
           onClose={() => setShowSimilarWallpapers(false)}
-        onSelectWallpaper={(newWallpaper) => {
-          // Close the similar wallpapers tray
-          setShowSimilarWallpapers(false);
-          
-          // Push current wallpaper onto history stack so user can go back
-          setHistory(prev => [...prev, currentWallpaper]);
-          
-          // Validate and fix URL construction
-          const validateUrl = (url: string) => {
-            try {
-              new URL(url);
-              return url;
-            } catch {
-              console.warn("Invalid URL:", url);
-              return null;
-            }
-          };
-          
-          const completeWallpaper: Wallpaper = {
-            ...newWallpaper,
-            width: newWallpaper.width || 1920,
-            height: newWallpaper.height || 1080,
-            download_url: validateUrl(newWallpaper.download_url) || newWallpaper.preview_url,
-            preview_url: validateUrl(newWallpaper.preview_url) || newWallpaper.download_url,
-          };
-          
-          // Update the current wallpaper directly
-          setCurrentWallpaper(completeWallpaper);
-          onSelectWallpaper?.(completeWallpaper);
-        }}
+          onSelectWallpaper={(newWallpaper) => {
+            // Close the similar wallpapers tray
+            setShowSimilarWallpapers(false);
+
+            // Push current wallpaper onto history stack so user can go back
+            setHistory(prev => [...prev, currentWallpaper]);
+
+            // Validate and fix URL construction
+            const validateUrl = (url: string) => {
+              try {
+                new URL(url);
+                return url;
+              } catch {
+                console.warn("Invalid URL:", url);
+                return null;
+              }
+            };
+
+            const completeWallpaper: Wallpaper = {
+              ...newWallpaper,
+              width: newWallpaper.width || 1920,
+              height: newWallpaper.height || 1080,
+              download_url: validateUrl(newWallpaper.download_url) || newWallpaper.preview_url,
+              preview_url: validateUrl(newWallpaper.preview_url) || newWallpaper.download_url,
+            };
+
+            // Update the current wallpaper directly
+            setCurrentWallpaper(completeWallpaper);
+            onSelectWallpaper?.(completeWallpaper);
+          }}
         />
       )}
 
       {/* Top header with back button and info */}
-      <div 
+      <div
         className="fixed top-0 left-0 right-0 z-40 p-3 sm:p-4 flex items-center justify-between pointer-events-none"
       >
         <div className="flex items-center gap-2 pointer-events-auto">
           {history.length > 0 ? (
             <>
-              <button 
+              <button
                 type="button"
                 onClick={handleBack}
                 className={`flex items-center gap-1.5 sm:gap-2 text-white/90 hover:text-white px-2.5 sm:px-4 py-2 rounded-full bg-black/80 hover:bg-black/95 ${disableBlur ? '' : 'backdrop-blur-md'} border border-white/10 shadow-lg transition-colors duration-150`}
@@ -762,8 +760,8 @@ export default function WallpaperModal({
                   {history.length}
                 </span>
               </button>
-              
-              <button 
+
+              <button
                 type="button"
                 onClick={onClose}
                 className={`flex items-center justify-center w-9 h-9 rounded-full bg-black/80 hover:bg-black/95 ${disableBlur ? '' : 'backdrop-blur-md'} border border-white/10 text-white/80 hover:text-white shadow-lg transition-colors duration-150`}
@@ -773,9 +771,9 @@ export default function WallpaperModal({
               </button>
             </>
           ) : (
-            <button 
+            <button
               type="button"
-              onClick={onClose} 
+              onClick={onClose}
               className={`flex items-center justify-center gap-1.5 sm:gap-2 text-white/90 hover:text-white w-9 h-9 sm:w-auto sm:h-auto sm:px-4 sm:py-2 rounded-full bg-black/80 hover:bg-black/95 ${disableBlur ? '' : 'backdrop-blur-md'} border border-white/10 shadow-lg transition-colors duration-150`}
               title="Back"
             >
@@ -784,12 +782,11 @@ export default function WallpaperModal({
             </button>
           )}
         </div>
-        
+
         <div className="flex items-center pointer-events-auto">
           {/* Unified Metadata & Resolution Capsule */}
-          <div className={`flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-1.5 rounded-full ${
-            disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/90 backdrop-blur-md'
-          } border border-white/10 shadow-lg text-xs select-none`}>
+          <div className={`flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-1.5 rounded-full ${disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/90 backdrop-blur-md'
+            } border border-white/10 shadow-lg text-xs select-none`}>
             {/* Platform & Download Info */}
             <div className="flex items-center gap-2 text-white/70">
               {currentWallpaper.platform && (
@@ -845,7 +842,7 @@ export default function WallpaperModal({
           </div>
         </div>
       </div>
-      
+
       {/* Central Left & Right Navigation Buttons */}
       {(onPrevious || onNext) && (
         <>
@@ -860,13 +857,11 @@ export default function WallpaperModal({
                 onPrevious();
               }}
               disabled={!hasPrevious}
-              className={`fixed left-3 sm:left-6 md:left-8 top-1/2 -translate-y-1/2 z-40 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full ${
-                disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/85 backdrop-blur-md'
-              } border border-white/10 ${
-                hasPrevious
+              className={`fixed left-3 sm:left-6 md:left-8 top-1/2 -translate-y-1/2 z-40 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full ${disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/85 backdrop-blur-md'
+                } border border-white/10 ${hasPrevious
                   ? 'hover:border-white/25 hover:bg-white/[0.08] text-white/80 hover:text-white cursor-pointer'
                   : 'opacity-20 cursor-not-allowed text-white/30 border-white/5'
-              } shadow-2xl transition-colors duration-150 select-none pointer-events-auto`}
+                } shadow-2xl transition-colors duration-150 select-none pointer-events-auto`}
               title={hasPrevious ? "Previous wallpaper" : "First wallpaper"}
               aria-label="Previous wallpaper"
             >
@@ -885,13 +880,11 @@ export default function WallpaperModal({
                 onNext();
               }}
               disabled={!hasNext}
-              className={`fixed right-3 sm:right-6 md:right-8 top-1/2 -translate-y-1/2 z-40 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full ${
-                disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/85 backdrop-blur-md'
-              } border border-white/10 ${
-                hasNext
+              className={`fixed right-3 sm:right-6 md:right-8 top-1/2 -translate-y-1/2 z-40 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full ${disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/85 backdrop-blur-md'
+                } border border-white/10 ${hasNext
                   ? 'hover:border-white/25 hover:bg-white/[0.08] text-white/80 hover:text-white cursor-pointer'
                   : 'opacity-20 cursor-not-allowed text-white/30 border-white/5'
-              } shadow-2xl transition-colors duration-150 select-none pointer-events-auto`}
+                } shadow-2xl transition-colors duration-150 select-none pointer-events-auto`}
               title={hasNext ? "Next wallpaper" : "Last wallpaper"}
               aria-label="Next wallpaper"
             >
@@ -903,10 +896,9 @@ export default function WallpaperModal({
 
       {/* Bottom Unified Floating Dock */}
       <div className="fixed bottom-6 left-0 right-0 z-40 flex items-center justify-center pointer-events-none px-4 pb-[env(safe-area-inset-bottom,0px)]">
-        <div className={`flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-full ${
-          disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/90 backdrop-blur-2xl'
-        } border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto select-none`}>
-          
+        <div className={`flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-full ${disableBlur ? 'bg-[#121212]' : 'bg-[#0D0D0D]/90 backdrop-blur-2xl'
+          } border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.6)] pointer-events-auto select-none`}>
+
           {/* Zoom controls (desktop only: hidden sm:flex) */}
           <div className="hidden sm:flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white/[0.04]">
             <button
@@ -941,17 +933,15 @@ export default function WallpaperModal({
             onMouseEnter={() => { void preloadSimilarWallpapers() }}
             onFocus={() => { void preloadSimilarWallpapers() }}
             onClick={() => setShowSimilarWallpapers(prev => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer select-none ${
-              showSimilarWallpapers
-                ? 'bg-white/15 text-white'
-                : 'text-white/75 hover:text-white hover:bg-white/[0.08]'
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors duration-150 cursor-pointer select-none ${showSimilarWallpapers
+              ? 'bg-white/15 text-white'
+              : 'text-white/75 hover:text-white hover:bg-white/[0.08]'
+              }`}
             title={showSimilarWallpapers ? "Close similar wallpapers" : "Discover similar wallpapers"}
           >
             <Images
-              className={`w-3.5 h-3.5 ${
-                showSimilarWallpapers ? 'text-white' : 'text-white/75'
-              }`}
+              className={`w-3.5 h-3.5 ${showSimilarWallpapers ? 'text-white' : 'text-white/75'
+                }`}
             />
             <span className="tracking-tight">Similar</span>
           </button>
@@ -963,11 +953,10 @@ export default function WallpaperModal({
           <button
             type="button"
             onClick={() => toggleFavorite(currentWallpaper.sha)}
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 cursor-pointer ${
-              isFavorite(currentWallpaper.sha)
-                ? 'text-rose-400 bg-rose-500/15'
-                : 'text-white/75 hover:text-white hover:bg-white/[0.08]'
-            }`}
+            className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 cursor-pointer ${isFavorite(currentWallpaper.sha)
+              ? 'text-rose-400 bg-rose-500/15'
+              : 'text-white/75 hover:text-white hover:bg-white/[0.08]'
+              }`}
             title={isFavorite(currentWallpaper.sha) ? "Remove from favorites" : "Add to favorites"}
           >
             <Heart className={`w-4 h-4 ${isFavorite(currentWallpaper.sha) ? 'fill-current' : ''}`} />
@@ -1011,7 +1000,7 @@ export default function WallpaperModal({
 
 function formatResolution(resolution: string): string {
   const [width, height] = resolution.split("x").map(Number)
-  
+
   if (!width || !height) {
     return resolution
   }
@@ -1035,7 +1024,7 @@ function formatResolution(resolution: string): string {
   }
 
   const key = `${width}x${height}`
-  
+
   // Return mapped resolution name if available, otherwise format as "width x height"
   return resolutionMap[key] || `${width} x ${height}`
 }

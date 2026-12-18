@@ -1,6 +1,8 @@
 let cachedRawData: any[] | null = null
 let cachedCleanData: any[] | null = null
 let cachedCleanJsonString: string | null = null
+let cachedGridData: any[] | null = null
+let cachedGridJsonString: string | null = null
 let cachedWallpaperMap: Map<string, any> | null = null
 let fetchPromise: Promise<any[]> | null = null
 let lastFetchedTime = 0
@@ -10,6 +12,8 @@ export function resetServerWallpapersCache() {
   cachedRawData = null
   cachedCleanData = null
   cachedCleanJsonString = null
+  cachedGridData = null
+  cachedGridJsonString = null
   cachedWallpaperMap = null
   fetchPromise = null
   lastFetchedTime = 0
@@ -47,8 +51,24 @@ function processData(rawData: any[]) {
   }))
 
   cachedCleanData = cleanData
+  cachedGridData = rawData.map((item: any) => ({
+    file_name: item.file_name,
+    file_cache_name: item.file_cache_name,
+    file_main_name: item.file_main_name,
+    width: item.width,
+    height: item.height,
+    resolution: item.resolution,
+    orientation: item.orientation,
+    timestamp: item.timestamp,
+    category: item.category,
+    data: item.data ? {
+      primary_colors: item.data.primary_colors,
+      secondary_colors: item.data.secondary_colors,
+    } : undefined,
+  }))
   // Compute serialized JSON lazily only when /api/wallpapers/index needs the string
   cachedCleanJsonString = null
+  cachedGridJsonString = null
 
   const map = new Map<string, any>()
   for (const item of rawData) {
@@ -65,8 +85,9 @@ function processData(rawData: any[]) {
 }
 
 const INDEX_SOURCES = [
-  'https://raw.githubusercontent.com/not-ayan/storage/main/index.json',
   'https://cdn.jsdelivr.net/gh/not-ayan/storage@main/index.json',
+  'https://fastly.jsdelivr.net/gh/not-ayan/storage@main/index.json',
+  'https://raw.githubusercontent.com/not-ayan/storage/main/index.json',
 ] as const
 
 export async function fetchIndexJson(): Promise<any[]> {
@@ -127,6 +148,21 @@ export async function fetchCleanIndexString(): Promise<string> {
     cachedCleanJsonString = JSON.stringify(cachedCleanData)
   }
   return cachedCleanJsonString
+}
+
+export async function fetchGridIndexString(): Promise<string> {
+  const now = Date.now()
+  if (cachedGridJsonString && (now - lastFetchedTime < CACHE_TTL)) {
+    return cachedGridJsonString
+  }
+  if (!cachedGridData || (now - lastFetchedTime >= CACHE_TTL)) {
+    await fetchIndexJson()
+  }
+  if (!cachedGridData) return '[]'
+  if (!cachedGridJsonString) {
+    cachedGridJsonString = JSON.stringify(cachedGridData)
+  }
+  return cachedGridJsonString
 }
 
 export async function fetchCleanIndexJson(): Promise<any[]> {

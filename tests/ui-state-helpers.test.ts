@@ -13,7 +13,7 @@ import {
   formatDownloadCount,
   resolveResponsiveLayoutMode,
 } from '../lib/ui-state-helpers'
-import { getCdnFallbackUrl } from '../lib/utils'
+import { getCdnFallbackUrl, getNextImageFallbackUrl } from '../lib/utils'
 
 const CATALOG = [
   { sha: 'a.png', name: 'a.png', platform: 'Desktop', category: '#anime', colors: ['blue'] },
@@ -198,4 +198,35 @@ test('resolveResponsiveLayoutMode preserves user masonry selection across mobile
     hasManualOverride: false,
   })
   assert.deepEqual(mobileToDesktop, { layoutMode: 'masonry', isMobile: false, shouldUpdate: true })
+})
+
+test('Randomize sort: filterWallpapersList produces deterministic seeded shuffle without losing or duplicating items', () => {
+  const expanded = Array.from({ length: 12 }, (_, idx) => ({
+    sha: `wall-${idx}.png`,
+    name: `wall-${idx}.png`,
+    platform: idx % 2 === 0 ? 'Desktop' : 'Mobile',
+    category: '#minimal',
+  }))
+
+  const run1 = filterWallpapersList(expanded, { sortByRandom: true, randomSeed: 424242 })
+  const run2 = filterWallpapersList(expanded, { sortByRandom: true, randomSeed: 424242 })
+  const differentSeed = filterWallpapersList(expanded, { sortByRandom: true, randomSeed: 987654 })
+
+  assert.deepEqual(run1.map((w) => w.sha), run2.map((w) => w.sha))
+  assert.notDeepEqual(run1.map((w) => w.sha), expanded.map((w) => w.sha))
+  assert.notDeepEqual(run1.map((w) => w.sha), differentSeed.map((w) => w.sha))
+  assert.deepEqual(
+    run1.map((w) => w.sha).sort(),
+    expanded.map((w) => w.sha).sort()
+  )
+})
+
+test('getNextImageFallbackUrl cascades cdn -> fastly -> gcore -> raw.githubusercontent.com', () => {
+  const step1 = getNextImageFallbackUrl('https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/a.webp')
+  assert.equal(step1, 'https://fastly.jsdelivr.net/gh/not-ayan/storage@main/cache/a.webp')
+  const step2 = getNextImageFallbackUrl(step1)
+  assert.equal(step2, 'https://gcore.jsdelivr.net/gh/not-ayan/storage@main/cache/a.webp')
+  const step3 = getNextImageFallbackUrl(step2)
+  assert.equal(step3, 'https://raw.githubusercontent.com/not-ayan/storage/main/cache/a.webp')
+  assert.equal(getNextImageFallbackUrl(step3), null)
 })

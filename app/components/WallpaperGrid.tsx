@@ -18,6 +18,7 @@ import {
   Cpu,
   Moon,
   Atom,
+  Dices,
   Flame,
   X,
   Trash2,
@@ -38,7 +39,7 @@ import {
   resolveResponsiveLayoutMode,
 } from "@/lib/ui-state-helpers"
 import { showSakugaToast } from "@/lib/toast"
-import { getCdnFallbackUrl } from "@/lib/utils"
+import { getNextImageFallbackUrl } from "@/lib/utils"
 
 const preloadWallpaperModal = () => import("./WallpaperModal")
 const WallpaperModal = dynamic(preloadWallpaperModal, { ssr: false })
@@ -124,26 +125,38 @@ const StableImageComponent = React.memo(({ wallpaper, index, isMobile }: { wallp
   const [imgSrc, setImgSrc] = useState(wallpaper.preview_url);
   const [error, setError] = useState(false);
   const [isImageLoaded, setIsImageLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
-  // Reset image source and state if preview_url changes
+  // Reset image source and state if preview_url changes, and sync if already browser-cached
   useEffect(() => {
     setImgSrc(wallpaper.preview_url);
     setError(false);
-    setIsImageLoaded(false);
+    setIsImageLoaded(Boolean(imgRef.current?.complete && imgRef.current.naturalWidth > 0));
   }, [wallpaper.preview_url]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && !isImageLoaded) {
+      setIsImageLoaded(true);
+    }
+  }, [imgSrc, isImageLoaded]);
 
   // Use a stable ID to identify this specific image and prevent reloads
   const stableId = `image-${wallpaper.sha}`;
 
-  // Fall back from jsDelivr to raw.githubusercontent.com before showing an error state
+  // Fall back across jsDelivr edges (cdn -> fastly -> gcore) -> raw.githubusercontent.com -> main resolution URL
   const handleImageError = useCallback(() => {
-    const fallback = getCdnFallbackUrl(imgSrc);
+    const fallback = getNextImageFallbackUrl(imgSrc);
     if (fallback && fallback !== imgSrc) {
       setImgSrc(fallback);
       return;
     }
+    if (wallpaper.download_url && imgSrc !== wallpaper.download_url) {
+      setImgSrc(wallpaper.download_url);
+      return;
+    }
     setError(true);
-  }, [imgSrc]);
+  }, [imgSrc, wallpaper.download_url]);
 
   if (error) {
     return (
@@ -156,21 +169,20 @@ const StableImageComponent = React.memo(({ wallpaper, index, isMobile }: { wallp
   return (
     <>
       {!isImageLoaded && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white/5">
-          <div className="w-5 h-5 border-2 border-white/20 border-t-white/80 rounded-full animate-spin" />
-        </div>
+        <div className="absolute inset-0 bg-white/[0.04] animate-pulse" />
       )}
       <Image
+        ref={imgRef}
         id={stableId}
         src={imgSrc}
         alt={wallpaper.name}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
-        className={`object-cover ${isImageLoaded ? 'opacity-100 transition-opacity' : 'opacity-0'} ${!isMobile ? 'group-hover:scale-[1.02] transition-transform duration-300' : ''}`}
-        priority={index < 4}
-        fetchPriority={index < 4 ? "high" : undefined}
+        className={`object-cover ${isImageLoaded ? 'opacity-100 transition-opacity duration-200' : 'opacity-0'} ${!isMobile ? 'group-hover:scale-[1.02] transition-transform duration-300' : ''}`}
+        priority={index < 8}
+        fetchPriority={index < 8 ? "high" : undefined}
         quality={isMobile ? 65 : 75}
-        loading={index < 8 ? "eager" : "lazy"}
+        loading={index < 12 ? "eager" : "lazy"}
         decoding="async"
         onLoad={() => setIsImageLoaded(true)}
         onError={handleImageError}
@@ -182,7 +194,7 @@ const StableImageComponent = React.memo(({ wallpaper, index, isMobile }: { wallp
   return (
     prevProps.wallpaper.sha === nextProps.wallpaper.sha &&
     prevProps.isMobile === nextProps.isMobile &&
-    (prevProps.index < 8) === (nextProps.index < 8)
+    (prevProps.index < 12) === (nextProps.index < 12)
   );
 });
 
@@ -408,7 +420,7 @@ export default function WallpaperGrid({
   const [filter, setFilter] = useState<"all" | "desktop" | "mobile">("all")
   const [displayedWallpapers, setDisplayedWallpapers] = useState<Wallpaper[]>([])
   const loadMoreRef = useRef<HTMLDivElement>(null)
-  const initialLoadSize = 40
+  const initialLoadSize = 24
   const loadMoreSize = 20
   const [showDownloadConfirmation, setShowDownloadConfirmation] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -426,6 +438,8 @@ export default function WallpaperGrid({
   const handleAdHide = useCallback(() => setAdHidden(true), []);
 
   const [isPopular, setIsPopular] = useState(categoryFilter === 'popular')
+  const [isRandomSort, setIsRandomSort] = useState(false)
+  const [randomSeed, setRandomSeed] = useState(1)
   const [popularDownloadCounts, setPopularDownloadCounts] = useState<Map<string, number>>(new Map())
   const hasFetchedPopularRef = useRef(false)
 
@@ -475,9 +489,11 @@ export default function WallpaperGrid({
       selectedCategories,
       colorFilter,
       sortByPopular: isPopular,
+      sortByRandom: isRandomSort,
+      randomSeed,
       downloadCounts: popularDownloadCounts,
     });
-  }, [wallpapersState, filter, selectedCategories, colorFilter, favoriteIds, isPopular, popularDownloadCounts]);
+  }, [wallpapersState, filter, selectedCategories, colorFilter, favoriteIds, isPopular, isRandomSort, randomSeed, popularDownloadCounts]);
 
   const wallpaperBySha = useMemo(() => {
     const map = new Map<string, Wallpaper>();
@@ -569,7 +585,7 @@ export default function WallpaperGrid({
           loadMoreFnRef.current();
         }
       },
-      { threshold: 0.1, rootMargin: '200px' }
+      { threshold: 0.1, rootMargin: '500px' }
     );
 
     observer.observe(target);
@@ -783,13 +799,29 @@ export default function WallpaperGrid({
     startTransition(() => {
       setSelectedCategories([]);
       setIsPopular(false);
+      setIsRandomSort(false);
     });
   }, []);
 
   const handleTogglePopular = useCallback(() => {
     startTransition(() => {
-      setIsPopular((prev) => !prev);
+      setIsPopular((prev) => {
+        const next = !prev;
+        if (next) setIsRandomSort(false);
+        return next;
+      });
       setSelectedCategories([]);
+    });
+  }, []);
+
+  const handleToggleRandomSort = useCallback(() => {
+    startTransition(() => {
+      setIsRandomSort((prev) => {
+        if (prev) return false;
+        setIsPopular(false);
+        setRandomSeed(((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 1);
+        return true;
+      });
     });
   }, []);
 
@@ -903,13 +935,13 @@ export default function WallpaperGrid({
               <span className="text-xs text-[#8E8E8E] font-medium">
                 Categories
               </span>
-              {(selectedCategories.length > 0 || isPopular) && (
+              {(selectedCategories.length > 0 || isPopular || isRandomSort) && (
                 <button
                   type="button"
                   onClick={handleClearCategories}
                   className="text-xs text-[#8E8E8E] hover:text-[#EDEDED] transition-colors px-1"
                 >
-                  Clear ({selectedCategories.length + (isPopular ? 1 : 0)})
+                  Clear ({selectedCategories.length + (isPopular ? 1 : 0) + (isRandomSort ? 1 : 0)})
                 </button>
               )}
             </div>
@@ -917,7 +949,7 @@ export default function WallpaperGrid({
               <button
                 type="button"
                 onClick={handleClearCategories}
-                className={`px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${selectedCategories.length === 0 && !isPopular
+                className={`px-3.5 py-1.5 rounded-full border text-xs font-medium transition-all duration-200 active:scale-95 ${selectedCategories.length === 0 && !isPopular && !isRandomSort
                   ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
                   : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
                   }`}
@@ -940,6 +972,24 @@ export default function WallpaperGrid({
                     }`}
                 />
                 <span>Popular</span>
+              </button>
+
+              {/* Randomize Button (Desktop) */}
+              <button
+                type="button"
+                onClick={handleToggleRandomSort}
+                aria-pressed={isRandomSort}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${isRandomSort
+                  ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                  : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                  }`}
+                title={isRandomSort ? "Disable random order" : "Randomize wallpapers"}
+              >
+                <Dices
+                  className={`w-3.5 h-3.5 transition-colors ${isRandomSort ? "text-black" : "text-[#8E8E8E]"
+                    }`}
+                />
+                <span>Randomize</span>
               </button>
 
               {CATEGORY_LIST.map((category) => {
@@ -1007,7 +1057,7 @@ export default function WallpaperGrid({
               <span className="text-xs text-[#8E8E8E] font-medium">
                 Categories
               </span>
-              {(selectedCategories.length > 0 || isPopular) && (
+              {(selectedCategories.length > 0 || isPopular || isRandomSort) && (
                 <button
                   type="button"
                   onClick={handleClearCategories}
@@ -1017,7 +1067,7 @@ export default function WallpaperGrid({
                   <X className="w-2.5 h-2.5" />
                   <span>Reset</span>
                   <span className="opacity-75">
-                    ({selectedCategories.length + (isPopular ? 1 : 0)})
+                    ({selectedCategories.length + (isPopular ? 1 : 0) + (isRandomSort ? 1 : 0)})
                   </span>
                 </button>
               )}
@@ -1059,7 +1109,7 @@ export default function WallpaperGrid({
               <button
                 type="button"
                 onClick={handleClearCategories}
-                className={`flex-shrink-0 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${selectedCategories.length === 0 && !isPopular
+                className={`flex-shrink-0 px-3.5 py-1.5 rounded-full border text-[11px] font-medium transition-all duration-200 active:scale-95 ${selectedCategories.length === 0 && !isPopular && !isRandomSort
                   ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
                   : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
                   }`}
@@ -1082,6 +1132,24 @@ export default function WallpaperGrid({
                     }`}
                 />
                 <span>Popular</span>
+              </button>
+
+              {/* Randomize Button (Mobile) */}
+              <button
+                type="button"
+                onClick={handleToggleRandomSort}
+                aria-pressed={isRandomSort}
+                className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-medium border transition-all duration-200 active:scale-95 select-none cursor-pointer ${isRandomSort
+                  ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                  : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                  }`}
+                title={isRandomSort ? "Disable random order" : "Randomize wallpapers"}
+              >
+                <Dices
+                  className={`w-3 h-3 transition-colors ${isRandomSort ? "text-black" : "text-[#8E8E8E]"
+                    }`}
+                />
+                <span>Randomize</span>
               </button>
 
               {CATEGORY_LIST.map((category) => {

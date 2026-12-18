@@ -65,6 +65,8 @@ export interface SearchableWallpaperItem {
 // Module-level in-memory singletons to prevent redundant network requests and CPU cycles
 let rawDataCache: any[] | null = null
 let rawDataPromise: Promise<any[]> | null = null
+let compactDataCache: any[] | null = null
+let compactDataPromise: Promise<any[]> | null = null
 let parsedWallpapersCache: Wallpaper[] | null = null
 let derivedColorsCache: AvailableColor[] | null = null
 let parsedPromise: Promise<{ wallpapers: Wallpaper[]; availableColors: AvailableColor[] }> | null = null
@@ -72,11 +74,22 @@ let searchableCache: SearchableWallpaperItem[] | null = null
 
 const SESSION_CACHE_KEY = 'wallwidgy_raw_index_v1'
 const SESSION_CACHE_TIMESTAMP_KEY = 'wallwidgy_raw_index_timestamp_v1'
+const COMPACT_SESSION_CACHE_KEY = 'wallwidgy_grid_index_v1'
+const COMPACT_SESSION_CACHE_TIMESTAMP_KEY = 'wallwidgy_grid_index_timestamp_v1'
 const SESSION_CACHE_TTL = 3600 * 1000 // 1 hour
+
+function encodeStoragePath(pathValue: string): string {
+  return pathValue
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+}
 
 export function resetWallpaperStoreCache() {
   rawDataCache = null
   rawDataPromise = null
+  compactDataCache = null
+  compactDataPromise = null
   parsedWallpapersCache = null
   derivedColorsCache = null
   parsedPromise = null
@@ -88,10 +101,93 @@ export function resetWallpaperStoreCache() {
  * Deduplicates in-flight requests and caches across the session.
  * Never caches empty responses so failed loads can always be retried.
  */
+export async function getCompactWallpaperIndex(): Promise<any[]> {
+  if (rawDataCache && rawDataCache.length > 0) {
+    return rawDataCache
+  }
+  if (compactDataCache && compactDataCache.length > 0) {
+    return compactDataCache
+  }
+  if (compactDataPromise) {
+    return compactDataPromise
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = sessionStorage.getItem(COMPACT_SESSION_CACHE_KEY)
+      const timestamp = sessionStorage.getItem(COMPACT_SESSION_CACHE_TIMESTAMP_KEY)
+      if (cached && timestamp && Date.now() - parseInt(timestamp, 10) < SESSION_CACHE_TTL) {
+        const parsed = JSON.parse(cached)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          compactDataCache = parsed
+          return parsed
+        }
+      }
+    } catch {
+      // Ignore sessionStorage read failures
+    }
+  }
+
+  compactDataPromise = (async () => {
+    try {
+      let data: any[] = []
+
+      try {
+        const res = await fetch('/api/wallpapers/grid')
+        if (res.ok) {
+          const json = await res.json()
+          if (Array.isArray(json) && json.length > 0) {
+            data = json
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load compact wallpaper index route:', err)
+      }
+
+      if (data.length === 0) {
+        const fallbackRes = await fetch('https://cdn.jsdelivr.net/gh/not-ayan/storage@main/index.json')
+        if (fallbackRes.ok) {
+          const json = await fallbackRes.json()
+          if (Array.isArray(json) && json.length > 0) {
+            data = json
+          }
+        }
+      }
+
+      if (!Array.isArray(data) || data.length === 0) {
+        throw new Error('Failed to fetch wallpaper index: all endpoints returned empty or failed')
+      }
+
+      compactDataCache = data
+
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(COMPACT_SESSION_CACHE_KEY, JSON.stringify(data))
+          sessionStorage.setItem(COMPACT_SESSION_CACHE_TIMESTAMP_KEY, Date.now().toString())
+        } catch {
+          // Ignore quota exceeded error
+        }
+      }
+
+      return data
+    } catch (err) {
+      console.error('Error loading compact wallpaper index:', err)
+      return compactDataCache || []
+    } finally {
+      compactDataPromise = null
+    }
+  })()
+
+  return compactDataPromise
+}
+
 export async function getRawWallpaperIndex(): Promise<any[]> {
   // 1. In-memory cache hit
   if (rawDataCache && rawDataCache.length > 0) {
     return rawDataCache
+  }
+  if (compactDataCache && compactDataCache.length > 0) {
+    return compactDataCache
   }
 
   // 2. In-flight promise deduplication
@@ -196,7 +292,7 @@ export async function getParsedWallpapers(): Promise<{
 
   parsedPromise = (async () => {
     try {
-      const rawData = await getRawWallpaperIndex()
+      const rawData = await getCompactWallpaperIndex()
       if (!Array.isArray(rawData) || rawData.length === 0) {
         throw new Error('Failed to load wallpapers index. Please retry.')
       }
@@ -239,13 +335,16 @@ export async function getParsedWallpapers(): Promise<{
         const timeMs = uploadDate.getTime() || 0
         const dotIdx = typeof item.file_name === 'string' ? item.file_name.lastIndexOf('.') : -1
 
+        const cachePath = encodeStoragePath(item.file_cache_name || `${item.file_name}.webp`)
+        const mainPath = encodeStoragePath(item.file_main_name || `${item.file_name}.png`)
+
         const wallpaper: Wallpaper = {
           sha: item.file_name,
           name: item.file_name,
           width: item.width,
           height: item.height,
-          preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${item.file_cache_name}`,
-          download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${item.file_main_name}`,
+          preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cachePath}`,
+          download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainPath}`,
           resolution: item.resolution,
           tag: item.orientation,
           platform: item.orientation,
@@ -333,8 +432,8 @@ export async function getSearchableWallpapers(): Promise<SearchableWallpaperItem
       wallpaper: {
         sha: item.file_name,
         name: mainFileName,
-        download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${mainFileName}`,
-        preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${cacheFileName}`,
+        download_url: `https://raw.githubusercontent.com/not-ayan/storage/main/main/${encodeStoragePath(mainFileName)}`,
+        preview_url: `https://cdn.jsdelivr.net/gh/not-ayan/storage@main/cache/${encodeStoragePath(cacheFileName)}`,
         resolution: item.resolution || `${item.width}x${item.height}`,
         platform: item.orientation === 'Mobile' ? 'Mobile' : 'Desktop',
         width: item.width,

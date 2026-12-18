@@ -112,11 +112,13 @@ export default function RootLayout({
           />
           <meta name="mobile-web-app-capable" content="yes" />
           <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
+          <link rel="dns-prefetch" href="https://fastly.jsdelivr.net" />
+          <link rel="dns-prefetch" href="https://gcore.jsdelivr.net" />
           <link rel="preconnect" href="https://raw.githubusercontent.com" crossOrigin="anonymous" />
           <link rel="dns-prefetch" href="https://gist.githubusercontent.com" />
           <link rel="dns-prefetch" href="https://hebbkx1anhila5yf.public.blob.vercel-storage.com" />
         </head>
-        <body className="bg-[#0A0A0A] text-white antialiased font-sans">
+        <body className="bg-[#0A0A0A] text-white antialiased font-sans" suppressHydrationWarning>
           <Script
             src="/toast.js"
             strategy="afterInteractive"

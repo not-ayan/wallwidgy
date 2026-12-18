@@ -1270,17 +1270,15 @@ export default function ProfileClient() {
                     setPickerFilter("all")
                     setPickerVisibleCount(60)
                   }}
-                  className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${
-                    pickerFilter === "all"
-                      ? "bg-white text-black"
-                      : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${pickerFilter === "all"
+                    ? "bg-white text-black"
+                    : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
+                    }`}
                 >
                   <span>All</span>
                   <span
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                      pickerFilter === "all" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
-                    }`}
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${pickerFilter === "all" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
+                      }`}
                   >
                     {pickerCounts.total.toLocaleString()}
                   </span>
@@ -1291,17 +1289,15 @@ export default function ProfileClient() {
                     setPickerFilter("mobile")
                     setPickerVisibleCount(60)
                   }}
-                  className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${
-                    pickerFilter === "mobile"
-                      ? "bg-white text-black"
-                      : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${pickerFilter === "mobile"
+                    ? "bg-white text-black"
+                    : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
+                    }`}
                 >
                   <span>Mobile</span>
                   <span
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                      pickerFilter === "mobile" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
-                    }`}
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${pickerFilter === "mobile" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
+                      }`}
                   >
                     {pickerCounts.mobile.toLocaleString()}
                   </span>
@@ -1312,17 +1308,15 @@ export default function ProfileClient() {
                     setPickerFilter("desktop")
                     setPickerVisibleCount(60)
                   }}
-                  className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${
-                    pickerFilter === "desktop"
-                      ? "bg-white text-black"
-                      : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${pickerFilter === "desktop"
+                    ? "bg-white text-black"
+                    : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
+                    }`}
                 >
                   <span>Desktop</span>
                   <span
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                      pickerFilter === "desktop" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
-                    }`}
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${pickerFilter === "desktop" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
+                      }`}
                   >
                     {pickerCounts.desktop.toLocaleString()}
                   </span>
@@ -1334,18 +1328,16 @@ export default function ProfileClient() {
                       setPickerFilter("favorites")
                       setPickerVisibleCount(60)
                     }}
-                    className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${
-                      pickerFilter === "favorites"
-                        ? "bg-white text-black"
-                        : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl font-medium transition-all shrink-0 flex items-center gap-1.5 ${pickerFilter === "favorites"
+                      ? "bg-white text-black"
+                      : "bg-white/[0.04] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.06]"
+                      }`}
                   >
                     <Heart className="w-3 h-3 text-red-400 fill-red-400" />
                     <span>Favorites</span>
                     <span
-                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                        pickerFilter === "favorites" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
-                      }`}
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${pickerFilter === "favorites" ? "bg-black/15 text-black" : "bg-white/10 text-white/50"
+                        }`}
                     >
                       {pickerCounts.favCount}
                     </span>

@@ -36,6 +36,11 @@ const nextConfig = {
         hostname: 'img.clerk.com',
         pathname: '/**',
       },
+      {
+        protocol: 'https',
+        hostname: 'pub-73f5ec1652b74ed9a983e54b1917e9f0.r2.dev',
+        pathname: '/**',
+      },
     ],
 
     minimumCacheTTL: 604800,

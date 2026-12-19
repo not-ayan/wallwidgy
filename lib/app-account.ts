@@ -4,6 +4,7 @@ import {
   createKeyedTaskQueue,
   deduplicateIds,
 } from '@/lib/favorites-state'
+import { isAdminUserId } from '@/lib/community'
 import type { AuthenticatedAppContext } from '@/lib/app-auth'
 
 export interface AppUserProfile {
@@ -13,6 +14,7 @@ export interface AppUserProfile {
   email: string | null
   imageUrl: string
   createdAt: number
+  isAdmin?: boolean
 }
 
 export interface AppAccountSnapshot {
@@ -73,7 +75,9 @@ export function extractSnapshotFromClerkUser(user: any): AppAccountSnapshot {
 export async function getUserAppAccountSnapshot(userId: string): Promise<AppAccountSnapshot> {
   const client = await resolveClerkClient()
   const user = await client.users.getUser(userId)
-  return extractSnapshotFromClerkUser(user)
+  const snapshot = extractSnapshotFromClerkUser(user)
+  snapshot.user.isAdmin = await isAdminUserId(snapshot.user.id || userId)
+  return snapshot
 }
 
 export async function syncAppUserFavorites(params: {

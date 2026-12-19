@@ -9,6 +9,7 @@ import { useBackHandler } from "@/hooks/use-back-handler"
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
 import BackToTop from "@/app/components/BackToTop"
+import ProfileSubmissionsSection from "@/app/components/ProfileSubmissionsSection"
 import { FallbackImg } from "@/app/components/FallbackImage"
 import { showSakugaToast } from "@/lib/toast"
 import { getParsedWallpapers, Wallpaper } from "@/lib/wallpaper-store"
@@ -1252,6 +1253,9 @@ export default function ProfileClient() {
             )}
           </div>
         </div>
+
+        {/* Community Submissions */}
+        <ProfileSubmissionsSection isSignedIn={Boolean(isSignedIn)} />
 
         {/* Connected Authorized Apps (Android / OAuth PKCE Devices) */}
         {isSignedIn && (

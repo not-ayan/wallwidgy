@@ -1,4 +1,6 @@
 import { Metadata } from "next"
+import { auth } from "@clerk/nextjs/server"
+import { isAdminUserId } from "@/lib/community"
 import { isWebCommunityVisible } from "@/lib/community-visibility"
 import ProfileClient from "./ProfileClient"
 
@@ -11,5 +13,14 @@ export const metadata: Metadata = {
 
 export default async function ProfilePage() {
   const showCommunity = await isWebCommunityVisible()
-  return <ProfileClient showCommunity={showCommunity} />
+  let isAdmin = false
+  if (showCommunity) {
+    try {
+      const { userId } = await auth()
+      if (userId) isAdmin = await isAdminUserId(userId)
+    } catch {
+      isAdmin = false
+    }
+  }
+  return <ProfileClient showCommunity={showCommunity} isAdmin={isAdmin} />
 }

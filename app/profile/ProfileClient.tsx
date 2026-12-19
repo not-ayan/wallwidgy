@@ -165,7 +165,13 @@ const CURATED_SAMPLE_WALLS: Wallpaper[] = [
   },
 ]
 
-export default function ProfileClient({ showCommunity = false }: { showCommunity?: boolean }) {
+export default function ProfileClient({
+  showCommunity = false,
+  isAdmin = false,
+}: {
+  showCommunity?: boolean
+  isAdmin?: boolean
+}) {
   const { user, isLoaded, isSignedIn } = useUser()
   const { signOut, openUserProfile } = useClerk()
   const { favorites } = useFavorites()
@@ -807,6 +813,16 @@ export default function ProfileClient({ showCommunity = false }: { showCommunity
                   <Settings className="w-3.5 h-3.5 text-white/60" />
                   <span>Settings</span>
                 </button>
+
+                {showCommunity && isAdmin && (
+                  <Link
+                    href="/admin/community"
+                    className="px-4 py-2 rounded-xl bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 stroke-[1.5]" />
+                    <span>Admin</span>
+                  </Link>
+                )}
 
                 <button
                   onClick={() => signOut({ redirectUrl: "/" })}

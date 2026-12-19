@@ -7,8 +7,6 @@ import Masonry from "react-masonry-css"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
   Heart,
-  LayoutGrid,
-  Columns3,
   Lock,
   Monitor,
   Search,
@@ -55,7 +53,7 @@ export default function CommunityClient() {
   const [orientation, setOrientation] = useState<OrientationFilter>("All")
   const [category, setCategory] = useState<string>("All")
   const [sort, setSort] = useState<CommunitySort>("newest")
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>("grid")
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("masonry")
   const [searchInput, setSearchInput] = useState("")
   const [query, setQuery] = useState("")
 
@@ -379,32 +377,30 @@ export default function CommunityClient() {
                       <option value="downloads">Most downloaded</option>
                     </select>
 
-                    <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08]">
-                      <button
-                        type="button"
-                        onClick={() => setLayoutMode("grid")}
-                        aria-label="Grid view"
-                        title="Grid view"
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
-                          layoutMode === "grid"
-                            ? "bg-[#222224] text-[#EDEDED]"
-                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                        }`}
-                      >
-                        <LayoutGrid className="w-3.5 h-3.5 stroke-[1.5]" />
-                      </button>
+                    <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-1 border border-white/[0.08]">
                       <button
                         type="button"
                         onClick={() => setLayoutMode("masonry")}
-                        aria-label="Masonry view"
-                        title="Masonry view"
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                           layoutMode === "masonry"
-                            ? "bg-[#222224] text-[#EDEDED]"
+                            ? "bg-[#EDEDED] text-black"
                             : "text-[#8E8E8E] hover:text-[#EDEDED]"
                         }`}
+                        title="Masonry layout"
                       >
-                        <Columns3 className="w-3.5 h-3.5 stroke-[1.5]" />
+                        Masonry
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLayoutMode("grid")}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                          layoutMode === "grid"
+                            ? "bg-[#EDEDED] text-black"
+                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                        }`}
+                        title="Grid layout"
+                      >
+                        Grid
                       </button>
                     </div>
                   </div>

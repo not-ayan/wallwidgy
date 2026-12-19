@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import Masonry from "react-masonry-css"
@@ -23,6 +23,7 @@ import {
   type CommunitySort,
   type CommunitySubmissionDTO,
 } from "@/lib/community-client"
+import { resolveResponsiveLayoutMode } from "@/lib/ui-state-helpers"
 import { showSakugaToast } from "@/lib/toast"
 
 const CommunityWallpaperModal = dynamic(
@@ -34,7 +35,7 @@ const MASONRY_BREAKPOINTS = {
   default: 4,
   1400: 3,
   1100: 2,
-  700: 2,
+  700: 1,
 }
 
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
@@ -54,7 +55,43 @@ export default function CommunityClient() {
   const [category, setCategory] = useState<string>("All")
   const [sort, setSort] = useState<CommunitySort>("newest")
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("masonry")
+  const layoutModeRef = useRef<LayoutMode>("masonry")
+  layoutModeRef.current = layoutMode
+  const hasManualLayoutRef = useRef(false)
+  const lastViewportWidthRef = useRef<number | null>(null)
   const [searchInput, setSearchInput] = useState("")
+
+  const handleLayoutChange = useCallback((mode: LayoutMode) => {
+    hasManualLayoutRef.current = true
+    setLayoutMode(mode)
+  }, [])
+
+  useEffect(() => {
+    let rafId = 0
+    const checkViewport = () => {
+      rafId = 0
+      const width = window.innerWidth
+      const result = resolveResponsiveLayoutMode({
+        prevWidth: lastViewportWidthRef.current,
+        nextWidth: width,
+        currentLayout: layoutModeRef.current,
+        hasManualOverride: hasManualLayoutRef.current,
+      })
+      if (!result.shouldUpdate) return
+      lastViewportWidthRef.current = width
+      setLayoutMode((prev) => (prev === result.layoutMode ? prev : result.layoutMode))
+    }
+    const scheduleResize = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(checkViewport)
+    }
+    checkViewport()
+    window.addEventListener("resize", scheduleResize, { passive: true })
+    return () => {
+      window.removeEventListener("resize", scheduleResize)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [])
   const [query, setQuery] = useState("")
 
   const [items, setItems] = useState<CommunitySubmissionDTO[]>([])
@@ -380,7 +417,7 @@ export default function CommunityClient() {
                     <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-1 border border-white/[0.08]">
                       <button
                         type="button"
-                        onClick={() => setLayoutMode("masonry")}
+                        onClick={() => handleLayoutChange("masonry")}
                         className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                           layoutMode === "masonry"
                             ? "bg-[#EDEDED] text-black"
@@ -392,7 +429,7 @@ export default function CommunityClient() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setLayoutMode("grid")}
+                        onClick={() => handleLayoutChange("grid")}
                         className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                           layoutMode === "grid"
                             ? "bg-[#EDEDED] text-black"
@@ -469,15 +506,16 @@ export default function CommunityClient() {
                 </Link>
               </div>
             ) : layoutMode === "grid" ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6 mt-2">
+              <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 mt-2">
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]
+                  const isPortrait = item.orientation !== "Desktop"
                   return (
                     <article
                       key={item.id}
                       onClick={() => setSelected(item)}
-                      className={`group relative rounded-xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
-                        orientation === "Desktop" ? "aspect-[16/10]" : "aspect-[9/15]"
+                      className={`group relative rounded-2xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
+                        isPortrait ? "aspect-[9/16]" : "aspect-[3/2]"
                       }`}
                     >
                       <img
@@ -533,7 +571,7 @@ export default function CommunityClient() {
               <Masonry
                 breakpointCols={MASONRY_BREAKPOINTS}
                 className="my-masonry-grid mt-2"
-                columnClassName="my-masonry-grid_column space-y-4 md:space-y-6"
+                columnClassName="my-masonry-grid_column"
               >
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]
@@ -541,7 +579,7 @@ export default function CommunityClient() {
                     <article
                       key={item.id}
                       onClick={() => setSelected(item)}
-                      className="group relative rounded-xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors"
+                      className="mb-4 sm:mb-6 group relative rounded-2xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors"
                     >
                       <img
                         src={item.thumbUrl}

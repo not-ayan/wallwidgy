@@ -24,7 +24,11 @@ import {
   Trash2,
 } from "lucide-react"
 import NativeAdBanner from "./NativeAdBanner"
-import Masonry from "react-masonry-css"
+import {
+  LayoutModePill,
+  MasonryOrGrid,
+  useResponsiveGridLayout,
+} from "./WallpaperLayoutGrid"
 import { useFavorites } from "@/hooks/use-favorites"
 import { getParsedWallpapers } from "@/lib/wallpaper-store"
 import { trackDownload } from "@/lib/analytics"
@@ -36,7 +40,6 @@ import {
   getWallpaperDownloadCount,
   getDisplayDownloadCount,
   formatDownloadCount,
-  resolveResponsiveLayoutMode,
 } from "@/lib/ui-state-helpers"
 import { showSakugaToast } from "@/lib/toast"
 import { getNextImageFallbackUrl } from "@/lib/utils"
@@ -428,12 +431,7 @@ export default function WallpaperGrid({
   const fetchGuardRef = useRef(createLatestRequestGuard());
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [downloadInfo, setDownloadInfo] = useState({ fileName: "", fileType: "" });
-  const [layoutMode, setLayoutMode] = useState<"masonry" | "grid">("masonry");
-  const layoutModeRef = useRef<"masonry" | "grid">("masonry");
-  layoutModeRef.current = layoutMode;
-  const hasManualLayoutRef = useRef(false);
-  const lastViewportWidthRef = useRef<number | null>(null);
-  const [isMobileDevice, setIsMobileDevice] = useState(false);
+  const { layoutMode, setLayoutMode, hasManualLayoutRef, isMobileDevice, handleLayoutChange } = useResponsiveGridLayout("masonry");
   const [adHidden, setAdHidden] = useState(false);
   const handleAdHide = useCallback(() => setAdHidden(true), []);
 
@@ -510,45 +508,6 @@ export default function WallpaperGrid({
   useEffect(() => {
     setDisplayedWallpapers(filteredWallpapers.slice(0, initialLoadSize));
   }, [filteredWallpapers]);
-
-  const handleLayoutChange = useCallback((mode: "masonry" | "grid") => {
-    hasManualLayoutRef.current = true;
-    setLayoutMode(mode);
-  }, []);
-
-  // Auto-select layout only on mount or breakpoint crossings when user has not overridden it.
-  // Ignores height-only resize events caused by mobile browser toolbars hiding/showing on scroll.
-  useEffect(() => {
-    let rafId = 0;
-    const checkDeviceType = () => {
-      rafId = 0;
-      if (typeof window === 'undefined') return;
-      const width = window.innerWidth;
-      const result = resolveResponsiveLayoutMode({
-        prevWidth: lastViewportWidthRef.current,
-        nextWidth: width,
-        currentLayout: layoutModeRef.current,
-        hasManualOverride: hasManualLayoutRef.current,
-      });
-      if (!result.shouldUpdate) return;
-
-      lastViewportWidthRef.current = width;
-      setIsMobileDevice((prev) => (prev === result.isMobile ? prev : result.isMobile));
-      setLayoutMode((prev) => (prev === result.layoutMode ? prev : result.layoutMode));
-    };
-
-    const scheduleResize = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(checkDeviceType);
-    };
-
-    checkDeviceType();
-    window.addEventListener("resize", scheduleResize, { passive: true });
-    return () => {
-      window.removeEventListener("resize", scheduleResize);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
 
   // Define this function higher up in the component
   const toggleWallpaperSelection = useCallback((sha: string) => {
@@ -1021,28 +980,7 @@ export default function WallpaperGrid({
               <span className="text-xs text-[#8E8E8E] font-medium">
                 Layout
               </span>
-              <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-1 border border-white/[0.08]">
-                <button
-                  onClick={() => handleLayoutChange("masonry")}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${layoutMode === "masonry"
-                    ? "bg-[#EDEDED] text-black shadow-xs"
-                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                    }`}
-                  title="Masonry layout"
-                >
-                  Masonry
-                </button>
-                <button
-                  onClick={() => handleLayoutChange("grid")}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${layoutMode === "grid"
-                    ? "bg-[#EDEDED] text-black shadow-xs"
-                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                    }`}
-                  title="Grid layout"
-                >
-                  Grid
-                </button>
-              </div>
+              <LayoutModePill layoutMode={layoutMode} onChange={handleLayoutChange} />
             </div>
           )}
         </div>
@@ -1075,28 +1013,7 @@ export default function WallpaperGrid({
 
             {/* Layout Toggle (Mobile) */}
             {!categoryFilter && (
-              <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-0.5 border border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => handleLayoutChange("masonry")}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${layoutMode === "masonry"
-                    ? "bg-[#EDEDED] text-black shadow-xs font-medium"
-                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                    }`}
-                >
-                  Masonry
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLayoutChange("grid")}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all ${layoutMode === "grid"
-                    ? "bg-[#EDEDED] text-black shadow-xs font-medium"
-                    : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                    }`}
-                >
-                  Grid
-                </button>
-              </div>
+              <LayoutModePill layoutMode={layoutMode} onChange={handleLayoutChange} compact />
             )}
           </div>
 
@@ -1245,44 +1162,23 @@ export default function WallpaperGrid({
 
 
 
-      {layoutMode === "masonry" ? (
-        <Masonry
-          breakpointCols={breakpointColumnsObj}
-          className="my-masonry-grid"
-          columnClassName="my-masonry-grid_column"
-        >
-          {feedItems.map((item) =>
-            item.kind === "ad" ? (
-              <NativeAdBanner
-                key={item.key}
-                mode="masonry"
-                onHide={handleAdHide}
-              />
-            ) : (
-              renderWallpaperCard(item.wallpaper, item.index, "masonry")
-            )
-          )}
-        </Masonry>
-      ) : (
-        <div
-          className={`grid gap-4 sm:gap-6 ${filter === "mobile"
-            ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-            : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-            }`}
-        >
-          {feedItems.map((item) =>
-            item.kind === "ad" ? (
-              <NativeAdBanner
-                key={item.key}
-                mode="grid"
-                onHide={handleAdHide}
-              />
-            ) : (
-              renderWallpaperCard(item.wallpaper, item.index, "grid")
-            )
-          )}
-        </div>
-      )}
+      <MasonryOrGrid
+        layoutMode={layoutMode}
+        breakpointCols={breakpointColumnsObj}
+        gridClassName="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+      >
+        {feedItems.map((item) =>
+          item.kind === "ad" ? (
+            <NativeAdBanner
+              key={item.key}
+              mode={layoutMode}
+              onHide={handleAdHide}
+            />
+          ) : (
+            renderWallpaperCard(item.wallpaper, item.index, layoutMode)
+          )
+        )}
+      </MasonryOrGrid>
 
       {/* Only show download button if not currently downloading */}
       {selectedWallpapers.length > 0 && !isDownloading && (

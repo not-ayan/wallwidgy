@@ -1,9 +1,8 @@
 "use client"
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import dynamic from "next/dynamic"
-import Masonry from "react-masonry-css"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
   Heart,
@@ -23,7 +22,12 @@ import {
   type CommunitySort,
   type CommunitySubmissionDTO,
 } from "@/lib/community-client"
-import { resolveResponsiveLayoutMode } from "@/lib/ui-state-helpers"
+import {
+  DEFAULT_MASONRY_BREAKPOINTS,
+  LayoutModePill,
+  MasonryOrGrid,
+  useResponsiveGridLayout,
+} from "@/app/components/WallpaperLayoutGrid"
 import { showSakugaToast } from "@/lib/toast"
 
 const CommunityWallpaperModal = dynamic(
@@ -31,12 +35,8 @@ const CommunityWallpaperModal = dynamic(
   { ssr: false }
 )
 
-const MASONRY_BREAKPOINTS = {
-  default: 4,
-  1400: 3,
-  1100: 2,
-  700: 1,
-}
+type ViewTab = "gallery" | "mine"
+type OrientationFilter = "All" | "Mobile" | "Desktop"
 
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   pending: { label: "In review", tone: "text-[#D9B675]" },
@@ -44,54 +44,14 @@ const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   rejected: { label: "Returned", tone: "text-[#DF8484]" },
 }
 
-type ViewTab = "gallery" | "mine"
-type OrientationFilter = "All" | "Mobile" | "Desktop"
-type LayoutMode = "masonry" | "grid"
-
 export default function CommunityClient() {
   const { isLoaded, isSignedIn } = useAuth()
   const [tab, setTab] = useState<ViewTab>("gallery")
   const [orientation, setOrientation] = useState<OrientationFilter>("All")
   const [category, setCategory] = useState<string>("All")
   const [sort, setSort] = useState<CommunitySort>("newest")
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>("masonry")
-  const layoutModeRef = useRef<LayoutMode>("masonry")
-  layoutModeRef.current = layoutMode
-  const hasManualLayoutRef = useRef(false)
-  const lastViewportWidthRef = useRef<number | null>(null)
+  const { layoutMode, handleLayoutChange } = useResponsiveGridLayout("masonry")
   const [searchInput, setSearchInput] = useState("")
-
-  const handleLayoutChange = useCallback((mode: LayoutMode) => {
-    hasManualLayoutRef.current = true
-    setLayoutMode(mode)
-  }, [])
-
-  useEffect(() => {
-    let rafId = 0
-    const checkViewport = () => {
-      rafId = 0
-      const width = window.innerWidth
-      const result = resolveResponsiveLayoutMode({
-        prevWidth: lastViewportWidthRef.current,
-        nextWidth: width,
-        currentLayout: layoutModeRef.current,
-        hasManualOverride: hasManualLayoutRef.current,
-      })
-      if (!result.shouldUpdate) return
-      lastViewportWidthRef.current = width
-      setLayoutMode((prev) => (prev === result.layoutMode ? prev : result.layoutMode))
-    }
-    const scheduleResize = () => {
-      if (rafId) return
-      rafId = window.requestAnimationFrame(checkViewport)
-    }
-    checkViewport()
-    window.addEventListener("resize", scheduleResize, { passive: true })
-    return () => {
-      window.removeEventListener("resize", scheduleResize)
-      if (rafId) window.cancelAnimationFrame(rafId)
-    }
-  }, [])
   const [query, setQuery] = useState("")
 
   const [items, setItems] = useState<CommunitySubmissionDTO[]>([])
@@ -414,32 +374,7 @@ export default function CommunityClient() {
                       <option value="downloads">Most downloaded</option>
                     </select>
 
-                    <div className="inline-flex items-center gap-0.5 bg-white/[0.04] rounded-full p-1 border border-white/[0.08]">
-                      <button
-                        type="button"
-                        onClick={() => handleLayoutChange("masonry")}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          layoutMode === "masonry"
-                            ? "bg-[#EDEDED] text-black"
-                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                        }`}
-                        title="Masonry layout"
-                      >
-                        Masonry
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleLayoutChange("grid")}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          layoutMode === "grid"
-                            ? "bg-[#EDEDED] text-black"
-                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                        }`}
-                        title="Grid layout"
-                      >
-                        Grid
-                      </button>
-                    </div>
+                    <LayoutModePill layoutMode={layoutMode} onChange={handleLayoutChange} />
                   </div>
                 </div>
 
@@ -505,8 +440,13 @@ export default function CommunityClient() {
                   <span>Submit wallpaper</span>
                 </Link>
               </div>
-            ) : layoutMode === "grid" ? (
-              <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 mt-2">
+            ) : (
+              <MasonryOrGrid
+                layoutMode={layoutMode}
+                breakpointCols={DEFAULT_MASONRY_BREAKPOINTS}
+                gridClassName="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 mt-2"
+                masonryClassName="my-masonry-grid mt-2"
+              >
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]
                   return (
@@ -514,14 +454,20 @@ export default function CommunityClient() {
                       key={item.id}
                       onClick={() => setSelected(item)}
                       className={`group relative rounded-2xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
-                        orientation === "Desktop" ? "aspect-[16/10]" : "aspect-[4/5]"
+                        layoutMode === "masonry"
+                          ? "mb-4 sm:mb-6"
+                          : orientation === "Desktop"
+                            ? "aspect-[16/10]"
+                            : "aspect-[4/5]"
                       }`}
                     >
                       <img
                         src={item.thumbUrl}
                         alt={item.title}
                         loading="lazy"
-                        className="w-full h-full block object-cover"
+                        className={`w-full block object-cover ${
+                          layoutMode === "grid" ? "h-full" : "h-auto"
+                        }`}
                       />
 
                       <div
@@ -565,71 +511,7 @@ export default function CommunityClient() {
                     </article>
                   )
                 })}
-              </div>
-            ) : (
-              <Masonry
-                breakpointCols={MASONRY_BREAKPOINTS}
-                className="my-masonry-grid mt-2"
-                columnClassName="my-masonry-grid_column"
-              >
-                {visibleItems.map((item) => {
-                  const statusMeta = STATUS_LABEL[item.status]
-                  return (
-                    <article
-                      key={item.id}
-                      onClick={() => setSelected(item)}
-                      className="mb-4 sm:mb-6 group relative rounded-2xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors"
-                    >
-                      <img
-                        src={item.thumbUrl}
-                        alt={item.title}
-                        loading="lazy"
-                        className="w-full h-auto block object-cover"
-                      />
-
-                      {/* Hover-only quiet caption on Gallery; persistent hairline footer on My Uploads */}
-                      <div
-                        className={`inset-x-0 bottom-0 px-3 py-2.5 bg-[#0A0A0A]/90 border-t border-white/[0.06] flex items-center justify-between gap-2 transition-opacity ${
-                          tab === "mine"
-                            ? "relative opacity-100"
-                            : "absolute opacity-0 group-hover:opacity-100"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-[#EDEDED] truncate">{item.title}</p>
-                          <p className="text-[11px] text-[#8E8E8E] truncate">
-                            {tab === "mine" && statusMeta ? (
-                              <span className={statusMeta.tone}>{statusMeta.label}</span>
-                            ) : (
-                              item.author.name
-                            )}
-                          </p>
-                        </div>
-
-                        {item.status === "approved" && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleToggleLike(item, e)}
-                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-mono tabular-nums border shrink-0 transition-colors ${
-                              item.likedByMe
-                                ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
-                                : "bg-[#1A1A1A] text-[#EDEDED] border-white/[0.08] hover:border-white/[0.2]"
-                            }`}
-                            aria-label={item.likedByMe ? "Unlike" : "Like"}
-                          >
-                            <Heart
-                              className={`w-3.5 h-3.5 stroke-[1.5] ${
-                                item.likedByMe ? "fill-[#0A0A0A]" : ""
-                              }`}
-                            />
-                            <span>{item.likeCount}</span>
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  )
-                })}
-              </Masonry>
+              </MasonryOrGrid>
             )}
           </>
         )}

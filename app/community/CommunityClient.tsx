@@ -36,7 +36,7 @@ const MASONRY_BREAKPOINTS = {
   default: 4,
   1400: 3,
   1100: 2,
-  640: 2,
+  700: 2,
 }
 
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
@@ -239,15 +239,6 @@ export default function CommunityClient() {
   const visibleItems = tab === "gallery" ? items : mineItems
   const selectedIndex = selected ? visibleItems.findIndex((i) => i.id === selected.id) : -1
   const categoryOptions = useMemo(() => ["All", ...COMMUNITY_CATEGORIES], [])
-  const masonryBreakpoints = useMemo(() => {
-    const count = Math.max(1, visibleItems.length)
-    return {
-      default: Math.min(4, count),
-      1400: Math.min(3, count),
-      1100: Math.min(2, count),
-      640: Math.min(2, count),
-    }
-  }, [visibleItems.length])
 
   return (
     <main className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] flex flex-col">
@@ -388,7 +379,7 @@ export default function CommunityClient() {
                       <option value="downloads">Most downloaded</option>
                     </select>
 
-                    <div className="hidden sm:inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08]">
+                    <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08]">
                       <button
                         type="button"
                         onClick={() => setLayoutMode("grid")}
@@ -482,18 +473,15 @@ export default function CommunityClient() {
                 </Link>
               </div>
             ) : layoutMode === "grid" ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 mt-2 grid-flow-dense">
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6 mt-2">
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]
-                  const isDesktopCard = item.orientation === "Desktop"
                   return (
                     <article
                       key={item.id}
                       onClick={() => setSelected(item)}
                       className={`group relative rounded-xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
-                        isDesktopCard
-                          ? "col-span-2 aspect-[16/10]"
-                          : "aspect-[9/14]"
+                        orientation === "Desktop" ? "aspect-[16/10]" : "aspect-[9/15]"
                       }`}
                     >
                       <img
@@ -547,9 +535,9 @@ export default function CommunityClient() {
               </div>
             ) : (
               <Masonry
-                breakpointCols={masonryBreakpoints}
-                className="flex -ml-4 w-auto mt-2"
-                columnClassName="pl-4 bg-clip-padding space-y-4"
+                breakpointCols={MASONRY_BREAKPOINTS}
+                className="my-masonry-grid mt-2"
+                columnClassName="my-masonry-grid_column space-y-4 md:space-y-6"
               >
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]

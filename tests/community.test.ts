@@ -119,7 +119,7 @@ test('submission lifecycle: pending privacy, admin approval to public R2 URL, li
   assert.equal(approved.title, 'Obsidian Ridge Night')
   assert.equal(approved.category, 'Scenery')
   assert.ok(approved.r2FullKey.startsWith(`public/${created.id}/`))
-  assert.ok(approved.fullUrl.includes('/public/'))
+  assert.ok(approved.fullUrl.startsWith('/api/community/'))
 
   // Visible in gallery now
   const afterApprove = await listApprovedCommunitySubmissions({

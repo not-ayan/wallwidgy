@@ -548,8 +548,12 @@ export function extForMimeType(mimeType: string): string {
   }
 }
 
-function resolveMediaUrls(row: CommunitySubmissionRow, mediaApiBase: string) {
-  if (row.status === 'approved' && row.r2_full_key.startsWith('public/')) {
+function resolveMediaUrls(
+  row: CommunitySubmissionRow,
+  mediaApiBase: string,
+  hasRemoteR2: boolean
+) {
+  if (hasRemoteR2 && row.status === 'approved' && row.r2_full_key.startsWith('public/')) {
     return {
       fullUrl: `${COMMUNITY_R2_PUBLIC_BASE_URL}/${row.r2_full_key}`,
       thumbUrl: `${COMMUNITY_R2_PUBLIC_BASE_URL}/${row.r2_thumb_key}`,
@@ -567,10 +571,11 @@ function rowToSubmission(
     viewerUserId?: string | null
     likedIds?: Set<string>
     mediaApiBase?: string
+    hasRemoteR2?: boolean
   } = {}
 ): CommunitySubmission {
   const mediaApiBase = opts.mediaApiBase || '/api/community'
-  const { fullUrl, thumbUrl } = resolveMediaUrls(row, mediaApiBase)
+  const { fullUrl, thumbUrl } = resolveMediaUrls(row, mediaApiBase, Boolean(opts.hasRemoteR2))
   return {
     id: row.id,
     author: {
@@ -831,9 +836,11 @@ export async function createCommunitySubmission(params: {
     throw err
   }
 
+  const hasRemoteR2 = Boolean(await getR2())
   return rowToSubmission(row, {
     viewerUserId: params.author.id,
     mediaApiBase: params.mediaApiBase,
+    hasRemoteR2,
   })
 }
 
@@ -970,12 +977,14 @@ export async function listApprovedCommunitySubmissions(params: {
     params.viewerUserId,
     rows.map((r) => r.id)
   )
+  const hasRemoteR2 = Boolean(await getR2())
   return {
     items: rows.map((row) =>
       rowToSubmission(row, {
         viewerUserId: params.viewerUserId,
         likedIds,
         mediaApiBase: params.mediaApiBase,
+        hasRemoteR2,
       })
     ),
     total,
@@ -1009,10 +1018,12 @@ export async function getCommunitySubmissionById(
   }
   const db = await getD1()
   const likedIds = await getLikedIdsForUser(db, viewerUserId, [row.id])
+  const hasRemoteR2 = Boolean(await getR2())
   return rowToSubmission(row, {
     viewerUserId,
     likedIds,
     mediaApiBase: opts?.mediaApiBase,
+    hasRemoteR2,
   })
 }
 
@@ -1044,7 +1055,10 @@ export async function listUserCommunitySubmissions(
     userId,
     rows.map((r) => r.id)
   )
-  return rows.map((row) => rowToSubmission(row, { viewerUserId: userId, likedIds, mediaApiBase }))
+  const hasRemoteR2 = Boolean(await getR2())
+  return rows.map((row) =>
+    rowToSubmission(row, { viewerUserId: userId, likedIds, mediaApiBase, hasRemoteR2 })
+  )
 }
 
 export async function listAdminCommunitySubmissions(params: {
@@ -1106,11 +1120,13 @@ export async function listAdminCommunitySubmissions(params: {
     rows = rows.slice(0, limit)
   }
 
+  const hasRemoteR2 = Boolean(await getR2())
   return {
     items: rows.map((row) =>
       rowToSubmission(row, {
         viewerUserId: params.adminUserId,
         mediaApiBase: params.mediaApiBase,
+        hasRemoteR2,
       })
     ),
     counts,
@@ -1284,9 +1300,11 @@ export async function reviewCommunitySubmission(params: {
     }
   }
 
+  const hasRemoteR2 = Boolean(await getR2())
   return rowToSubmission(updated, {
     viewerUserId: params.adminUserId,
     mediaApiBase: params.mediaApiBase,
+    hasRemoteR2,
   })
 }
 

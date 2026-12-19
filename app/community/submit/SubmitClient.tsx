@@ -54,25 +54,25 @@ function ChipInput({
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-xs font-medium text-[#A1A1A6]">{label}</label>
-        <span className="text-[11px] font-mono tabular-nums text-[#68686f]">
+        <label className="text-xs font-medium text-[#8E8E8E]">{label}</label>
+        <span className="text-[11px] font-mono tabular-nums text-[#5E5E64]">
           {values.length}/{max}
         </span>
       </div>
-      <div className="rounded-xl bg-[#141415] border border-white/[0.08] px-3 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-white/25 transition-colors">
+      <div className="rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-white/[0.2] transition-colors">
         {values.map((v) => (
           <span
             key={v}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.08] text-xs text-[#EDEDED]"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1A1A1A] border border-white/[0.06] text-xs text-[#EDEDED]"
           >
             <span>{v}</span>
             <button
               type="button"
               onClick={() => onChange(values.filter((item) => item !== v))}
-              className="text-white/50 hover:text-white"
+              className="text-[#8E8E8E] hover:text-[#EDEDED]"
               aria-label={`Remove ${v}`}
             >
-              <X className="w-3 h-3" />
+              <X className="w-3 h-3 stroke-[1.5]" />
             </button>
           </span>
         ))}
@@ -91,7 +91,7 @@ function ChipInput({
           }}
           onBlur={() => commit(draft)}
           placeholder={values.length >= max ? "Limit reached" : placeholder}
-          className="flex-1 min-w-[140px] bg-transparent text-xs text-[#EDEDED] placeholder-[#68686f] focus:outline-none py-0.5"
+          className="flex-1 min-w-[140px] bg-transparent text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none py-0.5"
         />
       </div>
     </div>
@@ -134,11 +134,11 @@ export default function SubmitClient() {
     if (!nextFile) return
     setError(null)
     if (!["image/jpeg", "image/png", "image/webp"].includes(nextFile.type.toLowerCase())) {
-      setError("Please upload a JPG, PNG, or WebP image.")
+      setError("Upload a JPG, PNG, or WebP image")
       return
     }
     if (nextFile.size > MAX_BYTES) {
-      setError("Image must be 15 MB or smaller.")
+      setError("Image must be 15 MB or smaller")
       return
     }
 
@@ -146,7 +146,7 @@ export default function SubmitClient() {
     try {
       const info = await processImageFileClient(nextFile)
       if (info.width < 400 || info.height < 400) {
-        setError("Image is too small. Please upload at least 400×400 pixels.")
+        setError("Minimum image dimensions are 400×400 px")
         return
       }
       if (previewUrl) URL.revokeObjectURL(previewUrl)
@@ -155,7 +155,7 @@ export default function SubmitClient() {
       setExtracted(info)
       setTitle((prev) => (prev.trim() ? prev : info.suggestedTitle))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not process this image.")
+      setError(err instanceof Error ? err.message : "Could not process this image")
     } finally {
       setProcessing(false)
     }
@@ -165,15 +165,15 @@ export default function SubmitClient() {
     e.preventDefault()
     setError(null)
     if (!file || !extracted) {
-      setError("Choose a wallpaper image first.")
+      setError("Choose a wallpaper image first")
       return
     }
     if (!title.trim()) {
-      setError("Enter a title for this wallpaper.")
+      setError("Enter a title")
       return
     }
     if (!confirmedRights) {
-      setError("Confirm that you have permission to share this artwork.")
+      setError("Confirm permissions and guidelines before submitting")
       return
     }
 
@@ -214,52 +214,52 @@ export default function SubmitClient() {
       setSubmittedOk(true)
       showSakugaToast("Submitted for review")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload wallpaper.")
+      setError(err instanceof Error ? err.message : "Could not upload wallpaper")
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex flex-col">
+    <main className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] flex flex-col">
       <Header showBackButton={true} backUrl="/community" />
 
-      <div className="flex-1 pt-24 pb-20 px-4 sm:px-6 lg:px-8 max-w-5xl w-full mx-auto">
+      <div className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-5xl w-full mx-auto">
         {!isLoaded ? (
-          <div className="py-24 flex justify-center">
-            <div className="w-5 h-5 border-2 border-white/15 border-t-white rounded-full animate-spin" />
+          <div className="py-28 flex justify-center">
+            <div className="w-5 h-5 border border-white/20 border-t-[#EDEDED] rounded-full animate-spin" />
           </div>
         ) : !isSignedIn ? (
-          <section className="max-w-lg mx-auto my-12 rounded-[24px] bg-[#141415] border border-white/[0.08] p-8 text-center">
-            <div className="w-11 h-11 rounded-2xl bg-[#1f1f22] border border-white/[0.08] flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-5 h-5 stroke-[1.5] text-[#EDEDED]" />
+          <section className="max-w-md mx-auto my-16 rounded-2xl bg-[#121212] border border-white/[0.08] p-8">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center mb-6">
+              <Lock className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
             </div>
-            <h1 className="text-xl font-semibold text-[#EDEDED]">Sign in to submit</h1>
-            <p className="text-sm text-[#85858b] mt-2">
-              Community submissions are linked to your WallWidgy profile for attribution and review.
+            <h1 className="font-aspekta text-2xl font-normal text-[#EDEDED]">Sign in to submit</h1>
+            <p className="text-sm text-[#8E8E8E] mt-2 leading-relaxed">
+              Submissions are linked to your WallWidgy profile for attribution and review.
             </p>
             <div className="mt-6">
               <SignInButton mode="modal">
-                <button className="px-5 py-2.5 rounded-full bg-white text-black hover:bg-white/90 text-sm font-medium">
+                <button className="h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
                   Sign in
                 </button>
               </SignInButton>
             </div>
           </section>
         ) : submittedOk ? (
-          <section className="max-w-lg mx-auto my-12 rounded-[24px] bg-[#141415] border border-white/[0.08] p-8 text-center">
-            <div className="w-11 h-11 rounded-full bg-[#6fd3a1]/15 border border-[#6fd3a1]/30 flex items-center justify-center mx-auto mb-4">
-              <Check className="w-5 h-5 text-[#6fd3a1]" />
+          <section className="max-w-md mx-auto my-16 rounded-2xl bg-[#121212] border border-white/[0.08] p-8">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center mb-6">
+              <Check className="w-4 h-4 stroke-[1.5] text-[#78C496]" />
             </div>
-            <h1 className="text-xl font-semibold text-[#EDEDED]">Sent for review</h1>
-            <p className="text-sm text-[#85858b] mt-2 leading-relaxed">
-              Your wallpaper is in the moderation queue. Once approved, it appears in the community
-              gallery on both web and Android.
+            <h1 className="font-aspekta text-2xl font-normal text-[#EDEDED]">Sent for review</h1>
+            <p className="text-sm text-[#8E8E8E] mt-2 leading-relaxed">
+              Your upload is in the moderation queue. Approved wallpapers appear across both web and
+              Android.
             </p>
-            <div className="mt-7 flex items-center justify-center gap-3 flex-wrap">
+            <div className="mt-6 flex items-center gap-3">
               <Link
                 href="/community"
-                className="px-5 py-2.5 rounded-full bg-white text-black hover:bg-white/90 text-xs font-medium"
+                className="h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium inline-flex items-center transition-colors"
               >
                 Back to community
               </Link>
@@ -280,25 +280,25 @@ export default function SubmitClient() {
                   setConfirmedRights(false)
                   setSubmittedOk(false)
                 }}
-                className="px-5 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#EDEDED]"
+                className="h-9 px-4 rounded-lg border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] text-xs font-medium transition-colors"
               >
                 Submit another
               </button>
             </div>
           </section>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="pb-5 border-b border-white/[0.06]">
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#EDEDED]">
+          <form onSubmit={handleSubmit} className="space-y-8">
+            <header className="pb-6 border-b border-white/[0.06]">
+              <h1 className="font-aspekta text-3xl sm:text-4xl font-normal tracking-tight text-[#EDEDED] leading-none">
                 Submit wallpaper
               </h1>
-              <p className="text-sm text-[#85858b] mt-1">
-                Dimensions, orientation, and color swatches are extracted automatically on your device.
+              <p className="text-sm text-[#8E8E8E] mt-2.5">
+                Dimensions, orientation, and color swatches are extracted locally before upload.
               </p>
-            </div>
+            </header>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left: Dropzone & Live Preview */}
+              {/* Left: Darkroom print frame & extracted specs */}
               <div className="lg:col-span-5 space-y-4">
                 <input
                   ref={fileInputRef}
@@ -320,61 +320,52 @@ export default function SubmitClient() {
                     setIsDragging(false)
                     handleSelectFile(e.dataTransfer.files?.[0] || null)
                   }}
-                  className={`relative rounded-[20px] border border-dashed transition-colors cursor-pointer overflow-hidden ${
+                  className={`rounded-2xl border border-dashed transition-colors cursor-pointer overflow-hidden ${
                     isDragging
-                      ? "border-white/50 bg-white/[0.06]"
-                      : previewUrl
-                        ? "border-white/[0.12] bg-[#141415]"
-                        : "border-white/[0.14] bg-[#141415] hover:border-white/30"
+                      ? "border-white/40 bg-[#1A1A1A]"
+                      : "border-white/[0.12] bg-[#121212] hover:border-white/[0.24]"
                   }`}
                 >
                   {previewUrl ? (
-                    <div className="p-3">
+                    <div className="p-4">
                       <img
                         src={previewUrl}
-                        alt="Wallpaper preview"
-                        className="w-full max-h-[420px] object-contain rounded-xl bg-[#0A0A0A]"
+                        alt="Selected wallpaper preview"
+                        className="w-full max-h-[420px] object-contain rounded-lg bg-[#0A0A0A]"
                       />
-                      <div className="mt-3 flex items-center justify-between px-1">
-                        <span className="text-xs text-[#A1A1A6] truncate max-w-[70%]">
-                          {file?.name}
-                        </span>
-                        <span className="text-xs font-medium text-[#EDEDED] underline underline-offset-4">
-                          Replace
-                        </span>
+                      <div className="mt-3 flex items-center justify-between text-xs">
+                        <span className="text-[#8E8E8E] truncate max-w-[70%]">{file?.name}</span>
+                        <span className="text-[#EDEDED] font-medium">Replace</span>
                       </div>
                     </div>
                   ) : (
                     <div className="aspect-[4/5] flex flex-col items-center justify-center p-8 text-center">
-                      <div className="w-11 h-11 rounded-2xl bg-[#1f1f22] border border-white/[0.08] flex items-center justify-center mb-4">
-                        <ImagePlus className="w-5 h-5 stroke-[1.5] text-[#A1A1A6]" />
+                      <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center mb-4">
+                        <ImagePlus className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
                       </div>
                       <p className="text-sm font-medium text-[#EDEDED]">
-                        {processing ? "Reading image..." : "Drop wallpaper or browse"}
+                        {processing ? "Reading image" : "Drop wallpaper or browse"}
                       </p>
-                      <p className="text-xs text-[#85858b] mt-1">
-                        JPG, PNG, or WebP · up to 15 MB
-                      </p>
+                      <p className="text-xs text-[#5E5E64] mt-1">JPG, PNG, or WebP · up to 15 MB</p>
                     </div>
                   )}
                 </div>
 
-                {/* Extracted Metadata Card */}
                 {extracted && (
-                  <div className="rounded-[18px] bg-[#141415] border border-white/[0.08] p-4 space-y-3">
+                  <div className="rounded-2xl bg-[#121212] border border-white/[0.08] p-4 space-y-3">
                     <div className="grid grid-cols-3 gap-2 text-xs">
                       <div>
-                        <p className="text-[#68686f]">Size</p>
+                        <p className="text-[#5E5E64]">Dimensions</p>
                         <p className="font-mono tabular-nums text-[#EDEDED] mt-0.5">
                           {extracted.width}×{extracted.height}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[#68686f]">Layout</p>
+                        <p className="text-[#5E5E64]">Layout</p>
                         <p className="text-[#EDEDED] mt-0.5">{extracted.orientation}</p>
                       </div>
                       <div>
-                        <p className="text-[#68686f]">File</p>
+                        <p className="text-[#5E5E64]">File</p>
                         <p className="font-mono tabular-nums text-[#EDEDED] mt-0.5">
                           {file ? formatBytes(file.size) : ""}
                         </p>
@@ -382,22 +373,16 @@ export default function SubmitClient() {
                     </div>
 
                     {extracted.primaryColors.length > 0 && (
-                      <div className="pt-2 border-t border-white/[0.06]">
-                        <p className="text-[11px] text-[#68686f] mb-2">
-                          Detected palette · {extracted.colorPalette}
-                        </p>
-                        <div className="flex items-center gap-2 flex-wrap">
+                      <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                        <span className="text-xs text-[#8E8E8E]">{extracted.colorPalette}</span>
+                        <div className="flex items-center gap-1.5">
                           {extracted.primaryColors.map((hex) => (
                             <span
                               key={hex}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#1a1a1d] border border-white/[0.08] text-[10px] font-mono text-[#A1A1A6]"
-                            >
-                              <span
-                                className="w-2.5 h-2.5 rounded-full border border-white/15"
-                                style={{ backgroundColor: hex }}
-                              />
-                              {hex}
-                            </span>
+                              title={hex}
+                              className="w-4 h-4 rounded-sm border border-white/15"
+                              style={{ backgroundColor: hex }}
+                            />
                           ))}
                         </div>
                       </div>
@@ -406,11 +391,11 @@ export default function SubmitClient() {
                 )}
               </div>
 
-              {/* Right: Form Fields */}
-              <div className="lg:col-span-7 space-y-5 rounded-[20px] bg-[#141415] border border-white/[0.08] p-5 sm:p-6">
+              {/* Right: Clean Metadata Form */}
+              <div className="lg:col-span-7 space-y-5 rounded-2xl bg-[#121212] border border-white/[0.08] p-6">
                 <div>
-                  <label htmlFor="title" className="block text-xs font-medium text-[#A1A1A6] mb-1.5">
-                    Title *
+                  <label htmlFor="title" className="block text-xs font-medium text-[#8E8E8E] mb-1.5">
+                    Title
                   </label>
                   <input
                     id="title"
@@ -418,14 +403,14 @@ export default function SubmitClient() {
                     maxLength={60}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Dusk Over Kyoto Shrine"
-                    className="w-full h-10 rounded-xl bg-[#0e0e10] border border-white/[0.08] px-3.5 text-sm text-[#EDEDED] placeholder-[#68686f] focus:outline-none focus:border-white/25"
+                    placeholder="Dusk Over Kyoto Shrine"
+                    className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#A1A1A6] mb-2">
-                    Category *
+                  <label className="block text-xs font-medium text-[#8E8E8E] mb-2">
+                    Category
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     {COMMUNITY_CATEGORIES.map((cat) => (
@@ -433,10 +418,10 @@ export default function SubmitClient() {
                         key={cat}
                         type="button"
                         onClick={() => setCategory(cat)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                        className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors ${
                           category === cat
-                            ? "bg-white text-black border-white"
-                            : "bg-[#0e0e10] text-[#A1A1A6] border-white/[0.08] hover:text-white"
+                            ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
+                            : "bg-[#0A0A0A] text-[#8E8E8E] border-white/[0.08] hover:text-[#EDEDED]"
                         }`}
                       >
                         {cat}
@@ -449,9 +434,9 @@ export default function SubmitClient() {
                   <div>
                     <label
                       htmlFor="series"
-                      className="block text-xs font-medium text-[#A1A1A6] mb-1.5"
+                      className="block text-xs font-medium text-[#8E8E8E] mb-1.5"
                     >
-                      Series / franchise
+                      Series
                     </label>
                     <input
                       id="series"
@@ -460,13 +445,13 @@ export default function SubmitClient() {
                       value={series}
                       onChange={(e) => setSeries(e.target.value)}
                       placeholder="Optional"
-                      className="w-full h-10 rounded-xl bg-[#0e0e10] border border-white/[0.08] px-3.5 text-xs text-[#EDEDED] placeholder-[#68686f] focus:outline-none focus:border-white/25"
+                      className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="sourceUrl"
-                      className="block text-xs font-medium text-[#A1A1A6] mb-1.5"
+                      className="block text-xs font-medium text-[#8E8E8E] mb-1.5"
                     >
                       Original source URL
                     </label>
@@ -475,8 +460,8 @@ export default function SubmitClient() {
                       type="url"
                       value={sourceUrl}
                       onChange={(e) => setSourceUrl(e.target.value)}
-                      placeholder="https://... (optional credit)"
-                      className="w-full h-10 rounded-xl bg-[#0e0e10] border border-white/[0.08] px-3.5 text-xs text-[#EDEDED] placeholder-[#68686f] focus:outline-none focus:border-white/25"
+                      placeholder="https://"
+                      className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2]"
                     />
                   </div>
                 </div>
@@ -491,7 +476,7 @@ export default function SubmitClient() {
 
                 <ChipInput
                   label="Tags"
-                  placeholder="sunset, minimal, rain..."
+                  placeholder="sunset, minimal, rain"
                   values={tags}
                   max={12}
                   onChange={setTags}
@@ -501,7 +486,7 @@ export default function SubmitClient() {
                   <div>
                     <label
                       htmlFor="artStyle"
-                      className="block text-xs font-medium text-[#A1A1A6] mb-1.5"
+                      className="block text-xs font-medium text-[#8E8E8E] mb-1.5"
                     >
                       Art style
                     </label>
@@ -509,7 +494,7 @@ export default function SubmitClient() {
                       id="artStyle"
                       value={artStyle}
                       onChange={(e) => setArtStyle(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none focus:border-white/25"
+                      className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none focus:border-white/[0.2]"
                     >
                       <option value="">Unspecified</option>
                       {COMMUNITY_ART_STYLES.map((s) => (
@@ -523,7 +508,7 @@ export default function SubmitClient() {
                   <div>
                     <label
                       htmlFor="mood"
-                      className="block text-xs font-medium text-[#A1A1A6] mb-1.5"
+                      className="block text-xs font-medium text-[#8E8E8E] mb-1.5"
                     >
                       Mood
                     </label>
@@ -531,7 +516,7 @@ export default function SubmitClient() {
                       id="mood"
                       value={mood}
                       onChange={(e) => setMood(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none focus:border-white/25"
+                      className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none focus:border-white/[0.2]"
                     >
                       <option value="">Unspecified</option>
                       {COMMUNITY_MOODS.map((m) => (
@@ -545,10 +530,10 @@ export default function SubmitClient() {
 
                 <div>
                   <div className="flex justify-between mb-1.5">
-                    <label htmlFor="description" className="text-xs font-medium text-[#A1A1A6]">
+                    <label htmlFor="description" className="text-xs font-medium text-[#8E8E8E]">
                       Notes
                     </label>
-                    <span className="text-[11px] font-mono tabular-nums text-[#68686f]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#5E5E64]">
                       {description.length}/240
                     </span>
                   </div>
@@ -558,8 +543,8 @@ export default function SubmitClient() {
                     maxLength={240}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Short note or artist credit (optional)"
-                    className="w-full rounded-xl bg-[#0e0e10] border border-white/[0.08] px-3.5 py-2.5 text-xs text-[#EDEDED] placeholder-[#68686f] focus:outline-none focus:border-white/25 resize-none"
+                    placeholder="Optional credit or context"
+                    className="w-full rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 py-2 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2] resize-none"
                   />
                 </div>
 
@@ -568,35 +553,35 @@ export default function SubmitClient() {
                     type="checkbox"
                     checked={confirmedRights}
                     onChange={(e) => setConfirmedRights(e.target.checked)}
-                    className="mt-0.5 rounded border-white/20 bg-[#0e0e10] accent-white"
+                    className="mt-0.5 rounded border-white/20 bg-[#0A0A0A] accent-[#EDEDED]"
                   />
-                  <span className="text-xs text-[#85858b] leading-relaxed">
+                  <span className="text-xs text-[#8E8E8E] leading-relaxed">
                     I created this wallpaper or credited its source, and it contains no watermarks
                     or NSFW content.
                   </span>
                 </label>
 
                 {error && (
-                  <p className="text-xs text-[#f08b8b] bg-[#f08b8b]/[0.08] border border-[#f08b8b]/20 rounded-xl px-3.5 py-2.5">
+                  <p className="text-xs text-[#DF8484] bg-[#DF8484]/[0.08] border border-[#DF8484]/25 rounded-lg px-3 py-2">
                     {error}
                   </p>
                 )}
 
-                <div className="flex items-center justify-end gap-2.5 pt-2">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
                   <button
                     type="button"
                     onClick={() => router.push("/community")}
-                    className="px-4 py-2.5 rounded-full text-xs font-medium text-[#A1A1A6] hover:text-white"
+                    className="h-9 px-4 rounded-lg text-xs font-medium text-[#8E8E8E] hover:text-[#EDEDED]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting || processing || !file}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-black hover:bg-white/90 text-xs font-medium disabled:opacity-40 transition-colors"
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40 transition-colors"
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{submitting ? "Uploading..." : "Submit for review"}</span>
+                    <Upload className="w-4 h-4 stroke-[1.5]" />
+                    <span>{submitting ? "Uploading" : "Submit for review"}</span>
                   </button>
                 </div>
               </div>

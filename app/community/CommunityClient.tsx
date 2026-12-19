@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import Masonry from "react-masonry-css"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
   Check,
@@ -10,7 +11,6 @@ import {
   ExternalLink,
   Flag,
   Heart,
-  Layers,
   Lock,
   Monitor,
   Search,
@@ -34,19 +34,17 @@ import {
 } from "@/lib/community-client"
 import { showSakugaToast } from "@/lib/toast"
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  pending: {
-    label: "Pending",
-    cls: "text-[#f2c97d] border-[#f2c97d]/25 bg-[#f2c97d]/[0.08]",
-  },
-  approved: {
-    label: "Approved",
-    cls: "text-[#6fd3a1] border-[#6fd3a1]/25 bg-[#6fd3a1]/[0.08]",
-  },
-  rejected: {
-    label: "Rejected",
-    cls: "text-[#f08b8b] border-[#f08b8b]/25 bg-[#f08b8b]/[0.08]",
-  },
+const MASONRY_BREAKPOINTS = {
+  default: 4,
+  1400: 3,
+  1100: 2,
+  640: 2,
+}
+
+const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
+  pending: { label: "In review", tone: "text-[#D9B675]" },
+  approved: { label: "Published", tone: "text-[#78C496]" },
+  rejected: { label: "Returned", tone: "text-[#DF8484]" },
 }
 
 type ViewTab = "gallery" | "mine"
@@ -76,7 +74,7 @@ export default function CommunityClient() {
   const [busyAction, setBusyAction] = useState(false)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 260)
+    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 240)
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
@@ -95,7 +93,7 @@ export default function CommunityClient() {
       const res = await fetch(`/api/community?${params.toString()}`, { cache: "no-store" })
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error(body.message || "Failed to load community wallpapers")
+        throw new Error(body.message || "Could not load community archive")
       }
       const data = (await res.json()) as {
         items: CommunitySubmissionDTO[]
@@ -106,7 +104,7 @@ export default function CommunityClient() {
       setTotal(Number(data.total || 0))
       setIsAdmin(Boolean(data.isAdmin))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load community wallpapers")
+      setError(err instanceof Error ? err.message : "Could not load community archive")
     } finally {
       setLoading(false)
     }
@@ -120,7 +118,7 @@ export default function CommunityClient() {
       const res = await fetch("/api/community/mine", { cache: "no-store" })
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error(body.message || "Failed to load your submissions")
+        throw new Error(body.message || "Could not load your uploads")
       }
       const data = (await res.json()) as {
         items: CommunitySubmissionDTO[]
@@ -129,7 +127,7 @@ export default function CommunityClient() {
       setMineItems(Array.isArray(data.items) ? data.items : [])
       setIsAdmin(Boolean(data.isAdmin))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load your submissions")
+      setError(err instanceof Error ? err.message : "Could not load your uploads")
     } finally {
       setLoading(false)
     }
@@ -182,8 +180,10 @@ export default function CommunityClient() {
       const blob = await res.blob()
       const objectUrl = URL.createObjectURL(blob)
       const a = document.createElement("a")
-      const safeTitle = item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "wallpaper"
-      const ext = item.mimeType === "image/png" ? "png" : item.mimeType === "image/webp" ? "webp" : "jpg"
+      const safeTitle =
+        item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "wallpaper"
+      const ext =
+        item.mimeType === "image/png" ? "png" : item.mimeType === "image/webp" ? "webp" : "jpg"
       a.href = objectUrl
       a.download = `${safeTitle}.${ext}`
       document.body.appendChild(a)
@@ -204,7 +204,7 @@ export default function CommunityClient() {
   }
 
   const handleDelete = async (item: CommunitySubmissionDTO) => {
-    if (!window.confirm(`Delete "${item.title}"? This removes the image permanently.`)) return
+    if (!window.confirm(`Delete "${item.title}" permanently?`)) return
     setBusyAction(true)
     try {
       const res = await fetch(`/api/community/${encodeURIComponent(item.id)}`, {
@@ -245,7 +245,7 @@ export default function CommunityClient() {
         setSelected(null)
         showSakugaToast("Reported and queued for review")
       } else {
-        showSakugaToast("Report sent to moderator")
+        showSakugaToast("Report sent")
       }
     } catch (err) {
       showSakugaToast(err instanceof Error ? err.message : "Could not submit report")
@@ -266,137 +266,131 @@ export default function CommunityClient() {
   }
 
   const visibleItems = tab === "gallery" ? items : mineItems
-
   const categoryOptions = useMemo(() => ["All", ...COMMUNITY_CATEGORIES], [])
 
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex flex-col">
+    <main className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] flex flex-col">
       <Header showBackButton={true} backUrl="/" />
 
-      <div className="flex-1 pt-24 pb-20 px-4 sm:px-6 lg:px-8 max-w-[90%] md:max-w-[88%] xl:max-w-[85%] w-full mx-auto">
+      <div className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-[90%] md:max-w-[88%] xl:max-w-[85%] w-full mx-auto">
         {!isLoaded ? (
-          <div className="py-24 flex items-center justify-center">
-            <div className="w-5 h-5 border-2 border-white/15 border-t-white rounded-full animate-spin" />
+          <div className="py-28 flex items-center justify-center">
+            <div className="w-5 h-5 border border-white/20 border-t-[#EDEDED] rounded-full animate-spin" />
           </div>
         ) : !isSignedIn ? (
-          <section className="max-w-lg mx-auto my-12 rounded-[24px] bg-[#141415] border border-white/[0.08] p-8 sm:p-10 text-center">
-            <div className="w-11 h-11 rounded-2xl bg-[#1f1f22] border border-white/[0.08] flex items-center justify-center mx-auto mb-5">
-              <Lock className="w-5 h-5 stroke-[1.5] text-[#EDEDED]" />
+          <section className="max-w-md mx-auto my-16 rounded-2xl bg-[#121212] border border-white/[0.08] p-8">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center mb-6">
+              <Lock className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-[#EDEDED]">
-              Members-only gallery
+            <h1 className="font-aspekta text-2xl font-normal tracking-tight text-[#EDEDED]">
+              Members archive
             </h1>
-            <p className="text-sm text-[#85858b] mt-2.5 leading-relaxed">
-              Sign in with your WallWidgy account to browse community wallpapers, upload your own
-              shots, like favorites, and keep the feed curated.
+            <p className="text-sm text-[#8E8E8E] mt-2 leading-relaxed">
+              Sign in with your WallWidgy account to view community uploads and submit your own
+              wallpapers.
             </p>
-            <div className="mt-7 flex items-center justify-center gap-3">
+            <div className="mt-6 flex items-center gap-3">
               <SignInButton mode="modal">
-                <button className="px-5 py-2.5 rounded-full bg-white text-black hover:bg-white/90 text-sm font-medium transition-colors">
-                  Sign in to enter
+                <button className="h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
+                  Sign in
                 </button>
               </SignInButton>
               <Link
                 href="/"
-                className="px-5 py-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-sm font-medium text-[#EDEDED] transition-colors"
+                className="h-9 px-4 rounded-lg border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] text-xs font-medium inline-flex items-center transition-colors"
               >
-                Back to gallery
+                Back
               </Link>
             </div>
           </section>
         ) : (
           <>
-            {/* Top Editorial Heading & Actions */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 border-b border-white/[0.06]">
-              <div>
-                <div className="inline-flex items-center gap-2 text-xs font-mono text-[#85858b] mb-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#6fd3a1]" />
-                  <span>WallWidgy Community</span>
-                  {tab === "gallery" && !loading && (
-                    <span className="tabular-nums text-white/35">· {total} approved</span>
-                  )}
+            {/* Editorial Header — matches home page weight and restraint */}
+            <header className="pb-8 border-b border-white/[0.06]">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                <div>
+                  <h1 className="font-aspekta text-4xl sm:text-5xl font-normal tracking-tight text-[#EDEDED] leading-none">
+                    Community
+                  </h1>
+                  <p className="mt-3 text-sm text-[#8E8E8E]">
+                    Reviewed wallpapers submitted by WallWidgy members
+                    {tab === "gallery" && !loading ? (
+                      <span className="font-mono tabular-nums text-[#5E5E64]"> · {total}</span>
+                    ) : null}
+                  </p>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#EDEDED]">
-                  Member uploads
-                </h1>
-                <p className="text-sm text-[#85858b] mt-1">
-                  Reviewed wallpapers submitted by curators across web and Android.
-                </p>
-              </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                {isAdmin && (
-                  <Link
-                    href="/admin/community"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#141415] hover:bg-[#1d1d1f] border border-white/[0.1] text-xs font-medium text-[#EDEDED] transition-colors"
+                <div className="flex items-center gap-2">
+                  {isAdmin && (
+                    <Link
+                      href="/admin/community"
+                      className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-[#121212] hover:bg-[#1A1A1A] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
+                    >
+                      <ShieldCheck className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
+                      <span>Moderation</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setTab(tab === "gallery" ? "mine" : "gallery")}
+                    className={`h-9 px-3.5 rounded-lg border text-xs font-medium transition-colors ${
+                      tab === "mine"
+                        ? "bg-[#1A1A1A] border-white/[0.16] text-[#EDEDED]"
+                        : "bg-transparent border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED]"
+                    }`}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 stroke-[1.6]" />
-                    <span>Moderation</span>
+                    {tab === "mine" ? "All uploads" : "My uploads"}
+                  </button>
+                  <Link
+                    href="/community/submit"
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
+                  >
+                    <Upload className="w-4 h-4 stroke-[1.5]" />
+                    <span>Submit</span>
                   </Link>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setTab(tab === "gallery" ? "mine" : "gallery")}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-medium transition-colors ${
-                    tab === "mine"
-                      ? "bg-white/[0.12] border-white/20 text-white"
-                      : "bg-[#141415] hover:bg-[#1d1d1f] border-white/[0.08] text-[#A1A1A6] hover:text-white"
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5 stroke-[1.6]" />
-                  <span>{tab === "mine" ? "View gallery" : "My submissions"}</span>
-                </button>
-                <Link
-                  href="/community/submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-black hover:bg-white/90 text-xs font-medium transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5 stroke-[1.75]" />
-                  <span>Submit wallpaper</span>
-                </Link>
+                </div>
               </div>
-            </div>
+            </header>
 
-            {/* Filter Bar (Gallery tab only) */}
+            {/* Filter Rail */}
             {tab === "gallery" && (
-              <div className="py-5 space-y-3">
+              <div className="py-6 space-y-4">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  {/* Search */}
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-white/35 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="relative flex-1 max-w-sm">
+                    <Search className="w-4 h-4 stroke-[1.5] text-[#5E5E64] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={searchInput}
                       onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="Search title, series, tag, creator..."
-                      className="w-full h-10 bg-[#141415] border border-white/[0.08] rounded-full pl-10 pr-14 text-sm text-[#EDEDED] placeholder-[#68686f] focus:outline-none focus:border-white/25 transition-colors"
+                      placeholder="Search title, series, tag"
+                      className="w-full h-9 bg-[#121212] border border-white/[0.08] rounded-lg pl-10 pr-14 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2] transition-colors"
                     />
                     {searchInput && (
                       <button
                         type="button"
                         onClick={() => setSearchInput("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-[#85858b] hover:text-white"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#8E8E8E] hover:text-[#EDEDED]"
                       >
                         Clear
                       </button>
                     )}
                   </div>
 
-                  {/* Orientation segmented pill & Sort */}
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <div className="inline-flex items-center p-1 rounded-full bg-[#141415] border border-white/[0.08]">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08]">
                       {(["All", "Mobile", "Desktop"] as const).map((opt) => (
                         <button
                           key={opt}
                           type="button"
                           onClick={() => setOrientation(opt)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                          className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-xs font-medium transition-colors ${
                             orientation === opt
-                              ? "bg-white text-black"
-                              : "text-[#85858b] hover:text-white"
+                              ? "bg-[#222224] text-[#EDEDED]"
+                              : "text-[#8E8E8E] hover:text-[#EDEDED]"
                           }`}
                         >
-                          {opt === "Mobile" && <Smartphone className="w-3 h-3" />}
-                          {opt === "Desktop" && <Monitor className="w-3 h-3" />}
+                          {opt === "Mobile" && <Smartphone className="w-3.5 h-3.5 stroke-[1.5]" />}
+                          {opt === "Desktop" && <Monitor className="w-3.5 h-3.5 stroke-[1.5]" />}
                           <span>{opt}</span>
                         </button>
                       ))}
@@ -406,7 +400,7 @@ export default function CommunityClient() {
                       aria-label="Sort community wallpapers"
                       value={sort}
                       onChange={(e) => setSort(e.target.value as CommunitySort)}
-                      className="h-9 px-3.5 rounded-full bg-[#141415] border border-white/[0.08] text-xs font-medium text-[#EDEDED] focus:outline-none focus:border-white/25 cursor-pointer"
+                      className="h-9 px-3 rounded-lg bg-[#121212] border border-white/[0.08] text-xs font-medium text-[#EDEDED] focus:outline-none focus:border-white/[0.2] cursor-pointer"
                     >
                       <option value="newest">Newest</option>
                       <option value="popular">Most liked</option>
@@ -415,17 +409,16 @@ export default function CommunityClient() {
                   </div>
                 </div>
 
-                {/* Category pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                   {categoryOptions.map((cat) => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => setCategory(cat)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors border ${
+                      className={`h-8 px-3 rounded-lg text-xs font-medium shrink-0 transition-colors border ${
                         category === cat
-                          ? "bg-white text-black border-white"
-                          : "bg-[#141415] text-[#A1A1A6] border-white/[0.06] hover:text-white hover:border-white/[0.14]"
+                          ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
+                          : "bg-transparent text-[#8E8E8E] border-white/[0.08] hover:text-[#EDEDED] hover:border-white/[0.16]"
                       }`}
                     >
                       {cat}
@@ -435,53 +428,57 @@ export default function CommunityClient() {
               </div>
             )}
 
-            {/* Content Grid */}
+            {/* Gallery Body */}
             {error ? (
-              <div className="my-12 rounded-[20px] bg-[#141415] border border-white/[0.08] p-8 text-center">
+              <div className="my-12 rounded-2xl bg-[#121212] border border-white/[0.08] p-8 text-center">
                 <p className="text-sm text-[#EDEDED]">{error}</p>
                 <button
                   type="button"
                   onClick={() => (tab === "gallery" ? loadGallery() : loadMine())}
-                  className="mt-4 px-4 py-2 rounded-full bg-white text-black text-xs font-medium hover:bg-white/90"
+                  className="mt-4 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
                 >
                   Retry
                 </button>
               </div>
             ) : loading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 mt-4">
-                {Array.from({ length: 10 }).map((_, i) => (
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 mt-4">
+                {Array.from({ length: 8 }).map((_, i) => (
                   <div
                     key={i}
-                    className={`rounded-2xl bg-[#141415] border border-white/[0.05] animate-pulse ${
-                      i % 3 === 0 ? "aspect-[9/16]" : "aspect-[3/4]"
+                    className={`rounded-xl bg-[#121212] border border-white/[0.06] ${
+                      i % 2 === 0 ? "aspect-[9/16]" : "aspect-[3/4]"
                     }`}
                   />
                 ))}
               </div>
             ) : visibleItems.length === 0 ? (
-              <div className="my-12 rounded-[20px] bg-[#141415] border border-white/[0.08] p-10 text-center">
-                <p className="text-base font-medium text-[#EDEDED]">
+              <div className="my-16 text-center max-w-sm mx-auto">
+                <p className="text-sm font-medium text-[#EDEDED]">
                   {tab === "mine"
-                    ? "You have not submitted any wallpapers yet"
+                    ? "No submissions yet"
                     : "No community wallpapers match these filters"}
                 </p>
-                <p className="text-xs text-[#85858b] mt-1.5">
+                <p className="text-xs text-[#8E8E8E] mt-1.5 leading-relaxed">
                   {tab === "mine"
-                    ? "Upload a clean high-resolution wallpaper to appear in the gallery after review."
-                    : "Try switching categories or be the first to contribute one."}
+                    ? "Submit a wallpaper to see its review status here."
+                    : "Adjust the filters above or share the first wallpaper in this category."}
                 </p>
                 <Link
                   href="/community/submit"
-                  className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-full bg-white text-black text-xs font-medium hover:bg-white/90"
+                  className="inline-flex items-center gap-2 mt-5 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
                 >
-                  <Upload className="w-3.5 h-3.5" />
+                  <Upload className="w-4 h-4 stroke-[1.5]" />
                   <span>Submit wallpaper</span>
                 </Link>
               </div>
             ) : (
-              <div className="columns-2 sm:columns-3 lg:columns-4 xl:columns-5 gap-3 sm:gap-4 mt-4 space-y-3 sm:space-y-4">
+              <Masonry
+                breakpointCols={MASONRY_BREAKPOINTS}
+                className="flex -ml-4 w-auto mt-2"
+                columnClassName="pl-4 bg-clip-padding space-y-4"
+              >
                 {visibleItems.map((item) => {
-                  const statusMeta = STATUS_BADGE[item.status]
+                  const statusMeta = STATUS_LABEL[item.status]
                   return (
                     <article
                       key={item.id}
@@ -489,7 +486,7 @@ export default function CommunityClient() {
                         setSelected(item)
                         setReportingId(null)
                       }}
-                      className="group relative break-inside-avoid rounded-2xl overflow-hidden bg-[#141415] border border-white/[0.06] hover:border-white/[0.18] cursor-pointer transition-colors"
+                      className="group relative rounded-xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors"
                     >
                       <img
                         src={item.thumbUrl}
@@ -498,26 +495,22 @@ export default function CommunityClient() {
                         className="w-full h-auto block object-cover"
                       />
 
-                      {/* Status pill on My Submissions */}
-                      {tab === "mine" && statusMeta && (
-                        <span
-                          className={`absolute top-2.5 left-2.5 text-[10px] font-medium px-2 py-0.5 rounded-full border backdrop-blur-md ${statusMeta.cls}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      )}
-
-                      {/* Resolution micro-tag */}
-                      <span className="absolute top-2.5 right-2.5 text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-black/55 border border-white/10 text-white/85 backdrop-blur-md">
-                        {item.resolution}
-                      </span>
-
-                      {/* Subtle bottom gradient caption */}
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3 pt-10 flex items-end justify-between gap-2">
+                      {/* Hover-only quiet caption on Gallery; persistent hairline footer on My Uploads */}
+                      <div
+                        className={`inset-x-0 bottom-0 px-3 py-2.5 bg-[#0A0A0A]/90 border-t border-white/[0.06] flex items-center justify-between gap-2 transition-opacity ${
+                          tab === "mine"
+                            ? "relative opacity-100"
+                            : "absolute opacity-0 group-hover:opacity-100"
+                        }`}
+                      >
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-white truncate">{item.title}</p>
-                          <p className="text-[11px] text-white/65 truncate">
-                            {item.author.name}
+                          <p className="text-xs font-medium text-[#EDEDED] truncate">{item.title}</p>
+                          <p className="text-[11px] text-[#8E8E8E] truncate">
+                            {tab === "mine" && statusMeta ? (
+                              <span className={statusMeta.tone}>{statusMeta.label}</span>
+                            ) : (
+                              item.author.name
+                            )}
                           </p>
                         </div>
 
@@ -525,15 +518,17 @@ export default function CommunityClient() {
                           <button
                             type="button"
                             onClick={(e) => handleToggleLike(item, e)}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono tabular-nums border backdrop-blur-md shrink-0 transition-colors ${
+                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-mono tabular-nums border shrink-0 transition-colors ${
                               item.likedByMe
-                                ? "bg-white text-black border-white"
-                                : "bg-black/50 text-white/90 border-white/15 hover:bg-black/70"
+                                ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
+                                : "bg-[#1A1A1A] text-[#EDEDED] border-white/[0.08] hover:border-white/[0.2]"
                             }`}
                             aria-label={item.likedByMe ? "Unlike" : "Like"}
                           >
                             <Heart
-                              className={`w-3 h-3 ${item.likedByMe ? "fill-black" : ""}`}
+                              className={`w-3.5 h-3.5 stroke-[1.5] ${
+                                item.likedByMe ? "fill-[#0A0A0A]" : ""
+                              }`}
                             />
                             <span>{item.likeCount}</span>
                           </button>
@@ -542,16 +537,16 @@ export default function CommunityClient() {
                     </article>
                   )
                 })}
-              </div>
+              </Masonry>
             )}
           </>
         )}
       </div>
 
-      {/* Detail Modal */}
+      {/* Inspector Modal */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 sm:p-6"
           onClick={() => {
             setSelected(null)
             setReportingId(null)
@@ -559,7 +554,7 @@ export default function CommunityClient() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-5xl max-h-[92vh] rounded-[24px] bg-[#111112] border border-white/[0.1] overflow-hidden flex flex-col lg:flex-row shadow-2xl shadow-black/80"
+            className="relative w-full max-w-5xl max-h-[90vh] rounded-2xl bg-[#121212] border border-white/[0.08] overflow-hidden flex flex-col lg:flex-row"
           >
             <button
               type="button"
@@ -568,80 +563,70 @@ export default function CommunityClient() {
                 setReportingId(null)
               }}
               aria-label="Close preview"
-              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/60 border border-white/15 text-white/80 hover:text-white flex items-center justify-center transition-colors"
+              className="absolute top-4 right-4 z-10 w-8 h-8 rounded-lg bg-[#1A1A1A] border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] flex items-center justify-center transition-colors"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4 stroke-[1.5]" />
             </button>
 
-            {/* Preview */}
-            <div className="flex-1 min-h-[260px] max-h-[55vh] lg:max-h-[92vh] bg-[#0A0A0A] flex items-center justify-center p-4">
+            <div className="flex-1 min-h-[260px] max-h-[54vh] lg:max-h-[90vh] bg-[#0A0A0A] flex items-center justify-center p-6">
               <img
                 src={selected.fullUrl}
                 alt={selected.title}
-                className="max-w-full max-h-[50vh] lg:max-h-[84vh] rounded-xl object-contain"
+                className="max-w-full max-h-[46vh] lg:max-h-[80vh] rounded-lg object-contain"
               />
             </div>
 
-            {/* Metadata Sidebar */}
-            <div className="w-full lg:w-[340px] shrink-0 border-t lg:border-t-0 lg:border-l border-white/[0.08] p-5 sm:p-6 overflow-y-auto flex flex-col gap-5">
+            <div className="w-full lg:w-[340px] shrink-0 border-t lg:border-t-0 lg:border-l border-white/[0.08] p-6 overflow-y-auto flex flex-col gap-5">
               <div>
-                <div className="flex items-center gap-2 flex-wrap mb-2">
-                  <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[#EDEDED]">
-                    {selected.category}
-                  </span>
-                  <span className="text-[11px] font-mono tabular-nums text-[#85858b]">
-                    {selected.orientation} · {selected.width}×{selected.height}
-                  </span>
-                </div>
-                <h2 className="text-lg font-semibold text-[#EDEDED] leading-snug">
+                <p className="text-xs font-mono tabular-nums text-[#8E8E8E]">
+                  {selected.category} · {selected.orientation} · {selected.width}×{selected.height}
+                </p>
+                <h2 className="text-lg font-medium text-[#EDEDED] mt-1.5 leading-snug">
                   {selected.title}
                 </h2>
                 {selected.description && (
-                  <p className="text-xs text-[#A1A1A6] mt-2 leading-relaxed">
+                  <p className="text-xs text-[#8E8E8E] mt-2 leading-relaxed">
                     {selected.description}
                   </p>
                 )}
               </div>
 
-              {/* Creator */}
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-[#18181a] border border-white/[0.06]">
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-[#181818] border border-white/[0.06]">
                 {selected.author.avatarUrl ? (
                   <img
                     src={selected.author.avatarUrl}
                     alt={selected.author.name}
-                    className="w-9 h-9 rounded-full object-cover bg-[#232325]"
+                    className="w-8 h-8 rounded-full object-cover bg-[#222224]"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-[#232325] text-[#A1A1A6] flex items-center justify-center text-xs font-medium">
+                  <div className="w-8 h-8 rounded-full bg-[#222224] text-[#8E8E8E] flex items-center justify-center text-xs font-medium">
                     {selected.author.name.slice(0, 1).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-[#EDEDED] truncate">
+                  <p className="text-xs font-medium text-[#EDEDED] truncate">
                     {selected.author.name}
                   </p>
-                  <p className="text-[11px] text-[#85858b] truncate tabular-nums">
+                  <p className="text-[11px] text-[#8E8E8E] truncate tabular-nums">
                     {selected.author.handle ? `@${selected.author.handle} · ` : ""}
                     {formatRelativeDate(selected.createdAt)}
                   </p>
                 </div>
-                <span className="text-[11px] font-mono tabular-nums text-[#85858b]">
+                <span className="text-[11px] font-mono tabular-nums text-[#5E5E64]">
                   {formatBytes(selected.fileSize)}
                 </span>
               </div>
 
-              {/* Rejection notice */}
               {selected.status === "rejected" && selected.rejectReason && (
-                <div className="p-3 rounded-xl bg-[#f08b8b]/[0.08] border border-[#f08b8b]/20 text-xs text-[#f08b8b]">
-                  Rejected: {selected.rejectReason}
+                <div className="p-3 rounded-xl bg-[#DF8484]/[0.08] border border-[#DF8484]/25 text-xs text-[#DF8484]">
+                  Returned: {selected.rejectReason}
                 </div>
               )}
 
-              {/* Color Swatches */}
               {selected.primaryColors.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-medium text-[#85858b] mb-2">
-                    Palette {selected.colorPalette ? `· ${selected.colorPalette}` : ""}
+                  <p className="text-xs text-[#8E8E8E] mb-2">
+                    Palette{selected.colorPalette ? ` · ${selected.colorPalette}` : ""}
                   </p>
                   <div className="flex items-center gap-2 flex-wrap">
                     {selected.primaryColors.map((hex) => (
@@ -649,17 +634,17 @@ export default function CommunityClient() {
                         key={hex}
                         type="button"
                         onClick={() => handleCopyHex(hex)}
-                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#18181a] border border-white/[0.08] hover:border-white/20 text-[11px] font-mono text-[#EDEDED] transition-colors"
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#181818] border border-white/[0.08] hover:border-white/[0.2] text-[11px] font-mono text-[#EDEDED] transition-colors"
                       >
                         <span
-                          className="w-3 h-3 rounded-full border border-white/15"
+                          className="w-2.5 h-2.5 rounded-sm border border-white/15"
                           style={{ backgroundColor: hex }}
                         />
                         <span>{hex}</span>
                         {copiedHex === hex ? (
-                          <Check className="w-3 h-3 text-[#6fd3a1]" />
+                          <Check className="w-3 h-3 text-[#78C496]" />
                         ) : (
-                          <Copy className="w-2.5 h-2.5 text-[#85858b]" />
+                          <Copy className="w-3 h-3 text-[#5E5E64]" />
                         )}
                       </button>
                     ))}
@@ -667,45 +652,44 @@ export default function CommunityClient() {
                 </div>
               )}
 
-              {/* Details & Tags */}
               {(selected.series ||
                 selected.characterNames.length > 0 ||
                 selected.artStyle ||
                 selected.mood ||
                 selected.tags.length > 0) && (
-                <div className="space-y-2.5 text-xs">
+                <div className="space-y-2 text-xs border-t border-white/[0.06] pt-4">
                   {selected.series && (
                     <div className="flex justify-between gap-3">
-                      <span className="text-[#85858b]">Series</span>
+                      <span className="text-[#8E8E8E]">Series</span>
                       <span className="text-[#EDEDED] text-right">{selected.series}</span>
                     </div>
                   )}
                   {selected.artStyle && (
                     <div className="flex justify-between gap-3">
-                      <span className="text-[#85858b]">Style</span>
+                      <span className="text-[#8E8E8E]">Style</span>
                       <span className="text-[#EDEDED] text-right">{selected.artStyle}</span>
                     </div>
                   )}
                   {selected.mood && (
                     <div className="flex justify-between gap-3">
-                      <span className="text-[#85858b]">Mood</span>
+                      <span className="text-[#8E8E8E]">Mood</span>
                       <span className="text-[#EDEDED] text-right">{selected.mood}</span>
                     </div>
                   )}
                   {selected.characterNames.length > 0 && (
                     <div className="flex justify-between gap-3">
-                      <span className="text-[#85858b] shrink-0">Characters</span>
+                      <span className="text-[#8E8E8E] shrink-0">Characters</span>
                       <span className="text-[#EDEDED] text-right">
                         {selected.characterNames.join(", ")}
                       </span>
                     </div>
                   )}
                   {selected.tags.length > 0 && (
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                    <div className="flex items-center gap-1.5 flex-wrap pt-2">
                       {selected.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] text-[#A1A1A6]"
+                          className="text-[11px] px-2 py-0.5 rounded-md bg-[#181818] border border-white/[0.06] text-[#8E8E8E]"
                         >
                           {tag}
                         </span>
@@ -720,52 +704,53 @@ export default function CommunityClient() {
                   href={selected.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs text-[#A1A1A6] hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" />
                   <span>Original source</span>
                 </a>
               )}
 
-              {/* Actions */}
-              <div className="mt-auto space-y-2.5 pt-2 border-t border-white/[0.06]">
+              <div className="mt-auto space-y-3 pt-4 border-t border-white/[0.06]">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleDownload(selected)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-full bg-white text-black hover:bg-white/90 text-xs font-medium transition-colors"
+                    className="flex-1 inline-flex items-center justify-center gap-2 h-9 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-4 h-4 stroke-[1.5]" />
                     <span>Download full</span>
                   </button>
                   {selected.status === "approved" && (
                     <button
                       type="button"
                       onClick={() => handleToggleLike(selected)}
-                      className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-full border text-xs font-medium tabular-nums transition-colors ${
+                      className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border text-xs font-mono tabular-nums transition-colors ${
                         selected.likedByMe
-                          ? "bg-white/[0.14] border-white/25 text-white"
-                          : "bg-[#18181a] border-white/[0.08] text-[#A1A1A6] hover:text-white"
+                          ? "bg-[#222224] border-white/[0.2] text-[#EDEDED]"
+                          : "bg-[#181818] border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED]"
                       }`}
                     >
                       <Heart
-                        className={`w-3.5 h-3.5 ${selected.likedByMe ? "fill-white text-white" : ""}`}
+                        className={`w-4 h-4 stroke-[1.5] ${
+                          selected.likedByMe ? "fill-[#EDEDED] text-[#EDEDED]" : ""
+                        }`}
                       />
                       <span>{selected.likeCount}</span>
                     </button>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center justify-between text-xs">
                   {selected.status === "approved" ? (
                     <button
                       type="button"
                       onClick={() =>
                         setReportingId((prev) => (prev === selected.id ? null : selected.id))
                       }
-                      className="inline-flex items-center gap-1.5 text-[#85858b] hover:text-[#EDEDED] transition-colors"
+                      className="inline-flex items-center gap-1.5 text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
                     >
-                      <Flag className="w-3.5 h-3.5" />
+                      <Flag className="w-3.5 h-3.5 stroke-[1.5]" />
                       <span>Report</span>
                     </button>
                   ) : (
@@ -777,20 +762,20 @@ export default function CommunityClient() {
                       type="button"
                       disabled={busyAction}
                       onClick={() => handleDelete(selected)}
-                      className="inline-flex items-center gap-1.5 text-[#f08b8b]/90 hover:text-[#f08b8b] transition-colors"
+                      className="inline-flex items-center gap-1.5 text-[#DF8484] hover:opacity-80 transition-opacity"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
                       <span>Delete</span>
                     </button>
                   )}
                 </div>
 
                 {reportingId === selected.id && (
-                  <div className="p-3 rounded-xl bg-[#18181a] border border-white/[0.08] space-y-2.5">
+                  <div className="p-3 rounded-xl bg-[#181818] border border-white/[0.08] space-y-2.5">
                     <select
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value as CommunityReportReason)}
-                      className="w-full h-9 px-3 rounded-lg bg-[#111112] border border-white/[0.1] text-xs text-[#EDEDED] focus:outline-none"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#121212] border border-white/[0.08] text-xs text-[#EDEDED] focus:outline-none"
                     >
                       {COMMUNITY_REPORT_REASONS.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -803,14 +788,14 @@ export default function CommunityClient() {
                       value={reportDetails}
                       onChange={(e) => setReportDetails(e.target.value)}
                       maxLength={240}
-                      placeholder="Optional details..."
-                      className="w-full h-9 px-3 rounded-lg bg-[#111112] border border-white/[0.1] text-xs text-[#EDEDED] placeholder-[#68686f] focus:outline-none"
+                      placeholder="Optional note"
+                      className="w-full h-8 px-2.5 rounded-lg bg-[#121212] border border-white/[0.08] text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none"
                     />
                     <div className="flex justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setReportingId(null)}
-                        className="px-3 py-1.5 rounded-full text-xs text-[#85858b] hover:text-white"
+                        className="h-8 px-3 rounded-lg text-xs text-[#8E8E8E] hover:text-[#EDEDED]"
                       >
                         Cancel
                       </button>
@@ -818,9 +803,9 @@ export default function CommunityClient() {
                         type="button"
                         disabled={busyAction}
                         onClick={() => handleSubmitReport(selected)}
-                        className="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-medium hover:bg-white/90 disabled:opacity-50"
+                        className="h-8 px-3 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white disabled:opacity-50"
                       >
-                        Submit report
+                        Send report
                       </button>
                     </div>
                   </div>

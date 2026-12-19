@@ -108,7 +108,20 @@ export default function AdminCommunityClient() {
   const patchDraft = (id: string, patch: Partial<DraftEdit>) => {
     setDrafts((prev) => ({
       ...prev,
-      [id]: { ...(prev[id] || { title: "", category: "Other", series: "", tagsText: "", characterText: "", artStyle: "", mood: "", description: "", rejectReason: "" }), ...patch },
+      [id]: {
+        ...(prev[id] || {
+          title: "",
+          category: "Other",
+          series: "",
+          tagsText: "",
+          characterText: "",
+          artStyle: "",
+          mood: "",
+          description: "",
+          rejectReason: "",
+        }),
+        ...patch,
+      },
     }))
   }
 
@@ -151,7 +164,7 @@ export default function AdminCommunityClient() {
         action === "approve"
           ? "Approved and published"
           : action === "reject"
-            ? "Submission rejected"
+            ? "Submission returned"
             : action === "remove"
               ? "Submission removed"
               : "Reports dismissed"
@@ -168,101 +181,100 @@ export default function AdminCommunityClient() {
     { id: "pending", label: "Pending", count: counts.pending },
     { id: "reported", label: "Reported", count: counts.reported },
     { id: "approved", label: "Approved", count: counts.approved },
-    { id: "rejected", label: "Rejected", count: counts.rejected },
+    { id: "rejected", label: "Returned", count: counts.rejected },
   ]
 
   return (
-    <main className="min-h-screen bg-[#0A0A0A] text-white flex flex-col">
+    <main className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] flex flex-col">
       <Header showBackButton={true} backUrl="/community" />
 
-      <div className="flex-1 pt-24 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
+      <div className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl w-full mx-auto">
         {!isLoaded ? (
-          <div className="py-24 flex justify-center">
-            <div className="w-5 h-5 border-2 border-white/15 border-t-white rounded-full animate-spin" />
+          <div className="py-28 flex justify-center">
+            <div className="w-5 h-5 border border-white/20 border-t-[#EDEDED] rounded-full animate-spin" />
           </div>
         ) : !isSignedIn || forbidden ? (
-          <section className="max-w-md mx-auto my-14 rounded-[24px] bg-[#141415] border border-white/[0.08] p-8 text-center">
-            <div className="w-11 h-11 rounded-2xl bg-[#1f1f22] border border-white/[0.08] flex items-center justify-center mx-auto mb-4">
-              <ShieldAlert className="w-5 h-5 stroke-[1.5] text-[#EDEDED]" />
+          <section className="max-w-md mx-auto my-16 rounded-2xl bg-[#121212] border border-white/[0.08] p-8">
+            <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center mb-6">
+              <ShieldAlert className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
             </div>
-            <h1 className="text-xl font-semibold text-[#EDEDED]">Admin access required</h1>
-            <p className="text-sm text-[#85858b] mt-2">
-              This moderation queue is restricted to WallWidgy administrators.
+            <h1 className="font-aspekta text-2xl font-normal text-[#EDEDED]">
+              Admin access required
+            </h1>
+            <p className="text-sm text-[#8E8E8E] mt-2 leading-relaxed">
+              This queue is restricted to WallWidgy administrators.
             </p>
             <Link
               href="/community"
-              className="inline-flex mt-6 px-5 py-2.5 rounded-full bg-white text-black text-xs font-medium"
+              className="inline-flex items-center mt-6 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium"
             >
-              Return to community
+              Back to community
             </Link>
           </section>
         ) : (
           <>
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-white/[0.06]">
+            <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-white/[0.06]">
               <div>
-                <p className="text-xs font-mono text-[#85858b] mb-1.5">Owner moderation</p>
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#EDEDED]">
-                  Community queue
+                <h1 className="font-aspekta text-3xl sm:text-4xl font-normal tracking-tight text-[#EDEDED] leading-none">
+                  Moderation
                 </h1>
+                <p className="text-sm text-[#8E8E8E] mt-2">
+                  Review uploads, adjust metadata, and resolve reports
+                </p>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08] overflow-x-auto">
                 {tabs.map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setTab(t.id)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium border shrink-0 transition-colors ${
+                    className={`inline-flex items-center gap-2 h-8 px-3 rounded-md text-xs font-medium shrink-0 transition-colors ${
                       tab === t.id
-                        ? "bg-white text-black border-white"
-                        : "bg-[#141415] text-[#A1A1A6] border-white/[0.08] hover:text-white"
+                        ? "bg-[#222224] text-[#EDEDED]"
+                        : "text-[#8E8E8E] hover:text-[#EDEDED]"
                     }`}
                   >
                     <span>{t.label}</span>
-                    <span
-                      className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-full ${
-                        tab === t.id ? "bg-black/15 text-black" : "bg-white/[0.08] text-[#EDEDED]"
-                      }`}
-                    >
+                    <span className="font-mono tabular-nums text-[11px] text-[#5E5E64]">
                       {t.count}
                     </span>
                   </button>
                 ))}
               </div>
-            </div>
+            </header>
 
             {error ? (
-              <div className="my-10 rounded-[20px] bg-[#141415] border border-white/[0.08] p-8 text-center">
+              <div className="my-12 rounded-2xl bg-[#121212] border border-white/[0.08] p-8 text-center">
                 <p className="text-sm text-[#EDEDED]">{error}</p>
                 <button
                   type="button"
                   onClick={loadQueue}
-                  className="mt-4 px-4 py-2 rounded-full bg-white text-black text-xs font-medium"
+                  className="mt-4 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium"
                 >
                   Retry
                 </button>
               </div>
             ) : loading ? (
-              <div className="py-20 flex justify-center">
-                <div className="w-5 h-5 border-2 border-white/15 border-t-white rounded-full animate-spin" />
+              <div className="py-24 flex justify-center">
+                <div className="w-5 h-5 border border-white/20 border-t-[#EDEDED] rounded-full animate-spin" />
               </div>
             ) : items.length === 0 ? (
-              <div className="my-12 rounded-[20px] bg-[#141415] border border-white/[0.08] p-10 text-center">
-                <p className="text-sm font-medium text-[#EDEDED]">Queue is clear</p>
-                <p className="text-xs text-[#85858b] mt-1">No {tab} submissions right now.</p>
+              <div className="my-16 text-center">
+                <p className="text-sm font-medium text-[#EDEDED]">Nothing in {tab}</p>
+                <p className="text-xs text-[#8E8E8E] mt-1">No submissions waiting in this view.</p>
               </div>
             ) : (
-              <div className="mt-6 space-y-5">
+              <div className="mt-6 space-y-6">
                 {items.map((item) => {
                   const draft = drafts[item.id] || toDraft(item)
                   const isBusy = busyId === item.id
                   return (
                     <article
                       key={item.id}
-                      className="rounded-[20px] bg-[#141415] border border-white/[0.08] p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5"
+                      className="rounded-2xl bg-[#121212] border border-white/[0.08] p-5 grid grid-cols-1 lg:grid-cols-12 gap-6"
                     >
-                      {/* Preview */}
-                      <div className="lg:col-span-4 space-y-2.5">
+                      <div className="lg:col-span-4 space-y-3">
                         <a
                           href={item.fullUrl}
                           target="_blank"
@@ -275,25 +287,27 @@ export default function AdminCommunityClient() {
                             className="w-full max-h-[340px] object-contain"
                           />
                         </a>
-                        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#85858b] px-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8E8E8E]">
                           <span>
                             {item.orientation} · {item.width}×{item.height}
                           </span>
                           <span>{formatBytes(item.fileSize)}</span>
                         </div>
-                        <div className="flex items-center justify-between text-xs px-1">
+                        <div className="flex items-center justify-between text-xs">
                           <span className="text-[#EDEDED] truncate">
                             {item.author.name}
                             {item.author.handle ? ` (@${item.author.handle})` : ""}
                           </span>
-                          <span className="text-[#68686f] shrink-0">
+                          <span className="text-[#5E5E64] shrink-0">
                             {formatRelativeDate(item.createdAt)}
                           </span>
                         </div>
                         {item.reportCount > 0 && (
-                          <div className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-[#f2c97d]/10 border border-[#f2c97d]/25 text-[#f2c97d]">
-                            <Flag className="w-3 h-3" />
-                            <span className="tabular-nums">{item.reportCount} open reports</span>
+                          <div className="inline-flex items-center gap-1.5 text-xs text-[#D9B675]">
+                            <Flag className="w-3.5 h-3.5 stroke-[1.5]" />
+                            <span className="font-mono tabular-nums">
+                              {item.reportCount} open reports
+                            </span>
                           </div>
                         )}
                         {item.sourceUrl && (
@@ -301,34 +315,31 @@ export default function AdminCommunityClient() {
                             href={item.sourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-[#A1A1A6] hover:text-white px-1"
+                            className="inline-flex items-center gap-1.5 text-xs text-[#8E8E8E] hover:text-[#EDEDED]"
                           >
-                            <ExternalLink className="w-3 h-3" />
-                            <span className="truncate max-w-[220px]">Source link</span>
+                            <ExternalLink className="w-3.5 h-3.5 stroke-[1.5]" />
+                            <span className="truncate max-w-[220px]">Original source</span>
                           </a>
                         )}
                       </div>
 
-                      {/* Editable Metadata + Actions */}
-                      <div className="lg:col-span-8 flex flex-col gap-3.5">
+                      <div className="lg:col-span-8 flex flex-col gap-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">Title</label>
+                            <label className="block text-xs text-[#8E8E8E] mb-1">Title</label>
                             <input
                               type="text"
                               value={draft.title}
                               onChange={(e) => patchDraft(item.id, { title: e.target.value })}
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none focus:border-white/25"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none focus:border-white/[0.2]"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">
-                              Category
-                            </label>
+                            <label className="block text-xs text-[#8E8E8E] mb-1">Category</label>
                             <select
                               value={draft.category}
                               onChange={(e) => patchDraft(item.id, { category: e.target.value })}
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-2.5 text-xs text-[#EDEDED] focus:outline-none"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
                             >
                               {COMMUNITY_CATEGORIES.map((cat) => (
                                 <option key={cat} value={cat}>
@@ -341,20 +352,20 @@ export default function AdminCommunityClient() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">Series</label>
+                            <label className="block text-xs text-[#8E8E8E] mb-1">Series</label>
                             <input
                               type="text"
                               value={draft.series}
                               onChange={(e) => patchDraft(item.id, { series: e.target.value })}
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">Style</label>
+                            <label className="block text-xs text-[#8E8E8E] mb-1">Style</label>
                             <select
                               value={draft.artStyle}
                               onChange={(e) => patchDraft(item.id, { artStyle: e.target.value })}
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-2.5 text-xs text-[#EDEDED] focus:outline-none"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
                             >
                               <option value="">Unspecified</option>
                               {COMMUNITY_ART_STYLES.map((s) => (
@@ -365,11 +376,11 @@ export default function AdminCommunityClient() {
                             </select>
                           </div>
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">Mood</label>
+                            <label className="block text-xs text-[#8E8E8E] mb-1">Mood</label>
                             <select
                               value={draft.mood}
                               onChange={(e) => patchDraft(item.id, { mood: e.target.value })}
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-2.5 text-xs text-[#EDEDED] focus:outline-none"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
                             >
                               <option value="">Unspecified</option>
                               {COMMUNITY_MOODS.map((m) => (
@@ -383,7 +394,7 @@ export default function AdminCommunityClient() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">
+                            <label className="block text-xs text-[#8E8E8E] mb-1">
                               Characters (comma-separated)
                             </label>
                             <input
@@ -392,32 +403,32 @@ export default function AdminCommunityClient() {
                               onChange={(e) =>
                                 patchDraft(item.id, { characterText: e.target.value })
                               }
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-[#85858b] mb-1">
+                            <label className="block text-xs text-[#8E8E8E] mb-1">
                               Tags (comma-separated)
                             </label>
                             <input
                               type="text"
                               value={draft.tagsText}
                               onChange={(e) => patchDraft(item.id, { tagsText: e.target.value })}
-                              className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
+                              className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] focus:outline-none"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] text-[#85858b] mb-1">
-                            Reject / removal reason
+                          <label className="block text-xs text-[#8E8E8E] mb-1">
+                            Return reason
                           </label>
                           <input
                             type="text"
                             value={draft.rejectReason}
                             onChange={(e) => patchDraft(item.id, { rejectReason: e.target.value })}
                             placeholder="Optional note shown to submitter"
-                            className="w-full h-9 rounded-lg bg-[#0e0e10] border border-white/[0.08] px-3 text-xs text-[#EDEDED] placeholder-[#68686f] focus:outline-none"
+                            className="w-full h-9 rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none"
                           />
                           <div className="flex flex-wrap gap-1.5 mt-2">
                             {COMMUNITY_REJECT_REASONS.map((reason) => (
@@ -425,7 +436,7 @@ export default function AdminCommunityClient() {
                                 key={reason}
                                 type="button"
                                 onClick={() => patchDraft(item.id, { rejectReason: reason })}
-                                className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] text-[#A1A1A6]"
+                                className="h-7 px-2.5 rounded-md bg-[#181818] hover:bg-[#222224] border border-white/[0.06] text-[11px] text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
                               >
                                 {reason}
                               </button>
@@ -433,14 +444,13 @@ export default function AdminCommunityClient() {
                           </div>
                         </div>
 
-                        {/* Actions */}
-                        <div className="mt-auto pt-3 border-t border-white/[0.06] flex items-center justify-end gap-2 flex-wrap">
+                        <div className="mt-auto pt-4 border-t border-white/[0.06] flex items-center justify-end gap-2 flex-wrap">
                           {item.reportCount > 0 && (
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => performAction(item, "dismiss_reports")}
-                              className="px-3.5 py-2 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-medium text-[#EDEDED] disabled:opacity-40"
+                              className="h-9 px-3.5 rounded-lg bg-[#181818] hover:bg-[#222224] border border-white/[0.08] text-xs font-medium text-[#EDEDED] disabled:opacity-40"
                             >
                               Dismiss reports
                             </button>
@@ -450,9 +460,9 @@ export default function AdminCommunityClient() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => performAction(item, "reject")}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#f08b8b]/10 hover:bg-[#f08b8b]/20 border border-[#f08b8b]/25 text-xs font-medium text-[#f08b8b] disabled:opacity-40"
+                              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="w-3.5 h-3.5 stroke-[1.5]" />
                               <span>Reject</span>
                             </button>
                           )}
@@ -461,9 +471,9 @@ export default function AdminCommunityClient() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => performAction(item, "remove")}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#f08b8b]/10 hover:bg-[#f08b8b]/20 border border-[#f08b8b]/25 text-xs font-medium text-[#f08b8b] disabled:opacity-40"
+                              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
                               <span>Remove</span>
                             </button>
                           )}
@@ -471,9 +481,9 @@ export default function AdminCommunityClient() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => performAction(item, "approve")}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-black hover:bg-white/90 text-xs font-medium disabled:opacity-40"
+                            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40"
                           >
-                            <Check className="w-3.5 h-3.5" />
+                            <Check className="w-3.5 h-3.5 stroke-[1.5]" />
                             <span>
                               {item.status === "approved" ? "Save changes" : "Approve"}
                             </span>

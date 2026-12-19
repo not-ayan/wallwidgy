@@ -165,7 +165,7 @@ const CURATED_SAMPLE_WALLS: Wallpaper[] = [
   },
 ]
 
-export default function ProfileClient() {
+export default function ProfileClient({ showCommunity = false }: { showCommunity?: boolean }) {
   const { user, isLoaded, isSignedIn } = useUser()
   const { signOut, openUserProfile } = useClerk()
   const { favorites } = useFavorites()
@@ -1255,7 +1255,7 @@ export default function ProfileClient() {
         </div>
 
         {/* Community Submissions */}
-        <ProfileSubmissionsSection isSignedIn={Boolean(isSignedIn)} />
+        {showCommunity && <ProfileSubmissionsSection isSignedIn={Boolean(isSignedIn)} />}
 
         {/* Connected Authorized Apps (Android / OAuth PKCE Devices) */}
         {isSignedIn && (

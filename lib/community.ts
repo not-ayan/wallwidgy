@@ -1,4 +1,5 @@
 import type { AuthenticatedAppContext } from '@/lib/app-auth'
+import { createRemoteD1FromEnv, createRemoteR2FromEnv } from '@/lib/cloudflare-rest'
 
 export const COMMUNITY_R2_PUBLIC_BASE_URL = (
   process.env.COMMUNITY_R2_PUBLIC_URL || 'https://pub-73f5ec1652b74ed9a983e54b1917e9f0.r2.dev'
@@ -256,13 +257,15 @@ async function getCloudflareEnv(): Promise<Record<string, any> | null> {
 async function getD1(): Promise<any | null> {
   if (testDbOverride !== undefined) return testDbOverride
   const env = await getCloudflareEnv()
-  return env?.DB || null
+  if (env?.DB) return env.DB
+  return createRemoteD1FromEnv()
 }
 
 async function getR2(): Promise<any | null> {
   if (testR2Override !== undefined) return testR2Override
   const env = await getCloudflareEnv()
-  return env?.COMMUNITY_R2 || null
+  if (env?.COMMUNITY_R2) return env.COMMUNITY_R2
+  return createRemoteR2FromEnv()
 }
 
 export async function getAdminUserIds(): Promise<Set<string>> {

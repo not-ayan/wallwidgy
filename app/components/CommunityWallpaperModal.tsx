@@ -232,7 +232,7 @@ export default function CommunityWallpaperModal({
           className="flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
         >
           <Download className="w-4 h-4 stroke-[1.5]" />
-          <span>Download full</span>
+          <span>Download</span>
         </button>
 
         {item.status === "approved" && (

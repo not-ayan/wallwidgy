@@ -7,6 +7,8 @@ import Masonry from "react-masonry-css"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
   Heart,
+  LayoutGrid,
+  Columns3,
   Lock,
   Monitor,
   Search,
@@ -45,6 +47,7 @@ const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
 
 type ViewTab = "gallery" | "mine"
 type OrientationFilter = "All" | "Mobile" | "Desktop"
+type LayoutMode = "masonry" | "grid"
 
 export default function CommunityClient() {
   const { isLoaded, isSignedIn } = useAuth()
@@ -52,6 +55,7 @@ export default function CommunityClient() {
   const [orientation, setOrientation] = useState<OrientationFilter>("All")
   const [category, setCategory] = useState<string>("All")
   const [sort, setSort] = useState<CommunitySort>("newest")
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("grid")
   const [searchInput, setSearchInput] = useState("")
   const [query, setQuery] = useState("")
 
@@ -235,6 +239,15 @@ export default function CommunityClient() {
   const visibleItems = tab === "gallery" ? items : mineItems
   const selectedIndex = selected ? visibleItems.findIndex((i) => i.id === selected.id) : -1
   const categoryOptions = useMemo(() => ["All", ...COMMUNITY_CATEGORIES], [])
+  const masonryBreakpoints = useMemo(() => {
+    const count = Math.max(1, visibleItems.length)
+    return {
+      default: Math.min(4, count),
+      1400: Math.min(3, count),
+      1100: Math.min(2, count),
+      640: Math.min(2, count),
+    }
+  }, [visibleItems.length])
 
   return (
     <main className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] flex flex-col">
@@ -374,6 +387,35 @@ export default function CommunityClient() {
                       <option value="popular">Most liked</option>
                       <option value="downloads">Most downloaded</option>
                     </select>
+
+                    <div className="hidden sm:inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08]">
+                      <button
+                        type="button"
+                        onClick={() => setLayoutMode("grid")}
+                        aria-label="Grid view"
+                        title="Grid view"
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                          layoutMode === "grid"
+                            ? "bg-[#222224] text-[#EDEDED]"
+                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                        }`}
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5 stroke-[1.5]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLayoutMode("masonry")}
+                        aria-label="Masonry view"
+                        title="Masonry view"
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                          layoutMode === "masonry"
+                            ? "bg-[#222224] text-[#EDEDED]"
+                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                        }`}
+                      >
+                        <Columns3 className="w-3.5 h-3.5 stroke-[1.5]" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -439,9 +481,73 @@ export default function CommunityClient() {
                   <span>Submit wallpaper</span>
                 </Link>
               </div>
+            ) : layoutMode === "grid" ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 mt-2 grid-flow-dense">
+                {visibleItems.map((item) => {
+                  const statusMeta = STATUS_LABEL[item.status]
+                  const isDesktopCard = item.orientation === "Desktop"
+                  return (
+                    <article
+                      key={item.id}
+                      onClick={() => setSelected(item)}
+                      className={`group relative rounded-xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
+                        isDesktopCard
+                          ? "col-span-2 aspect-[16/10]"
+                          : "aspect-[9/14]"
+                      }`}
+                    >
+                      <img
+                        src={item.thumbUrl}
+                        alt={item.title}
+                        loading="lazy"
+                        className="w-full h-full block object-cover"
+                      />
+
+                      <div
+                        className={`inset-x-0 bottom-0 px-3 py-2.5 bg-[#0A0A0A]/90 border-t border-white/[0.06] flex items-center justify-between gap-2 transition-opacity ${
+                          tab === "mine"
+                            ? "absolute opacity-100"
+                            : "absolute opacity-0 group-hover:opacity-100"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-[#EDEDED] truncate">{item.title}</p>
+                          <p className="text-[11px] text-[#8E8E8E] truncate">
+                            {tab === "mine" && statusMeta ? (
+                              <span className={statusMeta.tone}>{statusMeta.label}</span>
+                            ) : (
+                              item.author.name
+                            )}
+                          </p>
+                        </div>
+
+                        {item.status === "approved" && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleLike(item, e)}
+                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-mono tabular-nums border shrink-0 transition-colors ${
+                              item.likedByMe
+                                ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
+                                : "bg-[#1A1A1A] text-[#EDEDED] border-white/[0.08] hover:border-white/[0.2]"
+                            }`}
+                            aria-label={item.likedByMe ? "Unlike" : "Like"}
+                          >
+                            <Heart
+                              className={`w-3.5 h-3.5 stroke-[1.5] ${
+                                item.likedByMe ? "fill-[#0A0A0A]" : ""
+                              }`}
+                            />
+                            <span>{item.likeCount}</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
             ) : (
               <Masonry
-                breakpointCols={MASONRY_BREAKPOINTS}
+                breakpointCols={masonryBreakpoints}
                 className="flex -ml-4 w-auto mt-2"
                 columnClassName="pl-4 bg-clip-padding space-y-4"
               >

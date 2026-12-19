@@ -256,6 +256,10 @@ async function getCloudflareEnv(): Promise<Record<string, any> | null> {
 
 async function getD1(): Promise<any | null> {
   if (testDbOverride !== undefined) return testDbOverride
+  if (process.env.NODE_ENV !== 'production') {
+    const remote = createRemoteD1FromEnv()
+    if (remote) return remote
+  }
   const env = await getCloudflareEnv()
   if (env?.DB) return env.DB
   return createRemoteD1FromEnv()
@@ -263,6 +267,10 @@ async function getD1(): Promise<any | null> {
 
 async function getR2(): Promise<any | null> {
   if (testR2Override !== undefined) return testR2Override
+  if (process.env.NODE_ENV !== 'production') {
+    const remote = createRemoteR2FromEnv()
+    if (remote) return remote
+  }
   const env = await getCloudflareEnv()
   if (env?.COMMUNITY_R2) return env.COMMUNITY_R2
   return createRemoteR2FromEnv()

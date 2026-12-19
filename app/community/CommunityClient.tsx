@@ -506,16 +506,15 @@ export default function CommunityClient() {
                 </Link>
               </div>
             ) : layoutMode === "grid" ? (
-              <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 mt-2">
+              <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 mt-2">
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]
-                  const isPortrait = item.orientation !== "Desktop"
                   return (
                     <article
                       key={item.id}
                       onClick={() => setSelected(item)}
                       className={`group relative rounded-2xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
-                        isPortrait ? "aspect-[9/16]" : "aspect-[3/2]"
+                        orientation === "Desktop" ? "aspect-[16/10]" : "aspect-[4/5]"
                       }`}
                     >
                       <img

@@ -407,12 +407,12 @@ export default function CommunityClient() {
                 </button>
               </div>
             ) : loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 mt-2">
+              <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 mt-2">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div
                     key={i}
                     className={`rounded-2xl bg-white/[0.04] animate-pulse ${
-                      orientation === "Desktop" ? "aspect-[3/2]" : "aspect-[9/16]"
+                      orientation === "Mobile" ? "aspect-[9/16]" : "aspect-[3/2]"
                     }`}
                   />
                 ))}
@@ -441,134 +441,138 @@ export default function CommunityClient() {
               <MasonryOrGrid
                 layoutMode={layoutMode}
                 breakpointCols={DEFAULT_MASONRY_BREAKPOINTS}
-                gridClassName="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 mt-2"
-                masonryClassName="my-masonry-grid mt-2"
+                gridClassName="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+                masonryClassName="my-masonry-grid"
               >
-                {visibleItems.map((item) => {
+                {visibleItems.map((item, index) => {
                   const statusMeta = STATUS_LABEL[item.status]
-                  const isPortrait =
+                  // Matches WallpaperGrid.tsx verbatim:
+                  // - Masonry: each card uses its own orientation (Mobile -> 9/16, Desktop -> 3/2)
+                  // - Grid: uniform contact-sheet cells driven by active filter (Mobile -> 9/16, All/Desktop -> 3/2)
+                  const isPortraitAspect =
                     layoutMode === "masonry"
-                      ? item.orientation !== "Desktop"
-                      : orientation !== "Desktop"
+                      ? item.orientation === "Mobile"
+                      : orientation === "Mobile"
                   return (
-                    <article
+                    <div
                       key={item.id}
-                      onClick={() => setSelected(item)}
-                      className={`group relative overflow-hidden rounded-2xl bg-white/5 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30 ${
-                        layoutMode === "masonry"
-                          ? "mb-4 sm:mb-6"
-                          : isPortrait
-                            ? "aspect-[9/16]"
-                            : "aspect-[3/2]"
+                      className={`${layoutMode === "masonry" ? "mb-4 sm:mb-6" : ""} ${
+                        index >= 8 ? "wallpaper-card-deferred" : ""
                       }`}
-                      style={{ contain: "layout style paint" }}
                     >
-                      <img
-                        src={item.thumbUrl}
-                        alt={item.title}
-                        loading="lazy"
-                        className={`w-full block object-cover transition-transform duration-300 group-hover:scale-[1.02] ${
-                          layoutMode === "grid" ? "h-full" : "h-auto"
-                        }`}
-                      />
-
-                      {/* Gradient overlay matching main WallpaperCard */}
-                      <div
-                        className={`absolute inset-0 transition-opacity duration-300 pointer-events-none ${
-                          tab === "mine"
-                            ? "opacity-90"
-                            : "opacity-0 group-hover:opacity-100"
-                        }`}
-                        style={{
-                          background:
-                            "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.5) 35%, rgba(0,0,0,0.15) 65%, rgba(0,0,0,0) 100%)",
-                        }}
-                      />
-
-                      {/* Top badges matching main WallpaperCard */}
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
-                        {tab === "mine" && statusMeta ? (
-                          <div className="bg-black/65 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-full text-[11px] font-medium shadow-sm">
-                            <span className={statusMeta.tone}>{statusMeta.label}</span>
-                          </div>
-                        ) : (
-                          <div className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                            {item.width}×{item.height}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                        <div className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-                          {item.orientation}
-                        </div>
-                      </div>
-
-                      {/* Bottom overlay with title + circular action pills matching WallpaperCard */}
-                      <div
-                        className={`absolute inset-x-0 bottom-0 flex flex-col justify-end p-4 transition-opacity duration-300 ${
-                          tab === "mine"
-                            ? "opacity-100"
-                            : "opacity-0 group-hover:opacity-100"
-                        }`}
+                      <article
+                        onClick={() => setSelected(item)}
+                        className={`group relative ${
+                          isPortraitAspect ? "aspect-[9/16]" : "aspect-[3/2]"
+                        } overflow-hidden rounded-2xl bg-white/5 cursor-pointer transition-all duration-300 md:duration-500 hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
+                        style={{ contain: "layout style paint" }}
                       >
-                        <div className="mb-2.5 min-w-0">
-                          <h3 className="text-sm font-medium text-white/95 truncate">
-                            {item.title}
-                          </h3>
-                          <p className="text-[11px] text-white/65 truncate">
-                            {item.author.name}
-                          </p>
+                        <img
+                          src={item.thumbUrl}
+                          alt={item.title}
+                          loading={index < 12 ? "eager" : "lazy"}
+                          decoding="async"
+                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        />
+
+                        {/* Gradient overlay matching main WallpaperCard */}
+                        <div
+                          className={`absolute inset-0 transition-opacity duration-300 pointer-events-none ${
+                            tab === "mine"
+                              ? "opacity-90"
+                              : "opacity-0 group-hover:opacity-100"
+                          }`}
+                          style={{
+                            background:
+                              "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
+                          }}
+                        />
+
+                        {/* Top badges matching main WallpaperCard */}
+                        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
+                          {tab === "mine" && statusMeta ? (
+                            <div className="bg-black/65 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-full text-[11px] font-medium shadow-sm">
+                              <span className={statusMeta.tone}>{statusMeta.label}</span>
+                            </div>
+                          ) : (
+                            <div className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 group-hover:shadow-lg">
+                              {item.width}×{item.height}
+                            </div>
+                          )}
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              void handleDownload(item)
-                            }}
-                            aria-label="Download wallpaper"
-                            className="p-2 rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm transition-all duration-200 hover:scale-105"
-                          >
-                            <Download className="w-4 h-4" />
-                          </button>
+                        <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10 pointer-events-none">
+                          <div className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 group-hover:bg-white/20">
+                            {item.orientation}
+                          </div>
+                        </div>
 
-                          {item.status === "approved" && (
+                        {/* Bottom overlay matching main WallpaperCard */}
+                        <div
+                          className={`absolute inset-0 flex flex-col justify-end p-5 transition-all duration-300 pointer-events-none ${
+                            tab === "mine"
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100"
+                          }`}
+                        >
+                          <div className="mb-3 min-w-0">
+                            <h3 className="text-[15px] font-medium text-white/90 truncate transition-all duration-300 transform translate-y-1 group-hover:translate-y-0">
+                              {item.title}
+                            </h3>
+                            <p className="text-[11px] text-white/65 truncate">
+                              {item.author.name}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 pointer-events-auto">
                             <button
                               type="button"
-                              onClick={(e) => handleToggleLike(item, e)}
-                              aria-label={item.likedByMe ? "Unlike" : "Like"}
-                              className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full backdrop-blur-sm transition-all duration-200 hover:scale-105 text-xs font-mono tabular-nums ${
-                                item.likedByMe
-                                  ? "bg-black/65 text-rose-400"
-                                  : "bg-black/60 text-white hover:bg-black/80"
-                              }`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void handleDownload(item)
+                              }}
+                              aria-label="Download wallpaper"
+                              className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
                             >
-                              <Heart
-                                className={`w-4 h-4 ${item.likedByMe ? "fill-rose-400" : ""}`}
-                              />
-                              <span>{item.likeCount}</span>
+                              <Download className="w-4 h-4" />
                             </button>
-                          )}
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setSelected(item)
-                            }}
-                            aria-label="Open preview"
-                            className="p-2 rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm transition-all duration-200 hover:scale-105"
-                          >
-                            <Expand className="w-4 h-4" />
-                          </button>
+                            {item.status === "approved" && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleToggleLike(item, e)}
+                                aria-label={item.likedByMe ? "Unlike" : "Like"}
+                                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 text-xs font-mono tabular-nums z-10 ${
+                                  item.likedByMe
+                                    ? "bg-black/60 text-rose-400"
+                                    : "bg-black/60 text-white hover:bg-black/70"
+                                }`}
+                              >
+                                <Heart
+                                  className={`w-4 h-4 ${item.likedByMe ? "fill-rose-400" : ""}`}
+                                />
+                                <span>{item.likeCount}</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setSelected(item)
+                              }}
+                              aria-label="Open preview"
+                              className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
+                            >
+                              <Expand className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
 
-                      {/* Subtle highlight border matching main WallpaperCard */}
-                      <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none" />
-                    </article>
+                        {/* Highlight border matching main WallpaperCard */}
+                        <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none" />
+                      </article>
+                    </div>
                   )
                 })}
               </MasonryOrGrid>

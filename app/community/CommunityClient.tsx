@@ -1,10 +1,12 @@
 "use client"
 
-import React, { useCallback, useEffect, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
+  Check,
+  ChevronDown,
   Download,
   Expand,
   Heart,
@@ -43,6 +45,12 @@ const CommunityInteractiveSearch = dynamic(preloadCommunitySearch, { ssr: false 
 type ViewTab = "gallery" | "mine"
 type OrientationFilter = "All" | "Mobile" | "Desktop"
 
+const SORT_OPTIONS: { value: CommunitySort; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "popular", label: "Most liked" },
+  { value: "downloads", label: "Most downloaded" },
+]
+
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   pending: { label: "In review", tone: "text-[#D9B675]" },
   approved: { label: "Published", tone: "text-[#78C496]" },
@@ -55,6 +63,9 @@ export default function CommunityClient() {
   const [orientation, setOrientation] = useState<OrientationFilter>("All")
   const [category, setCategory] = useState<string>("All")
   const [sort, setSort] = useState<CommunitySort>("newest")
+  const [sortMenuOpen, setSortMenuOpen] = useState(false)
+  const sortMenuRef = useRef<HTMLDivElement>(null)
+
   const { layoutMode, handleLayoutChange } = useResponsiveGridLayout("masonry")
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isMac, setIsMac] = useState(false)
@@ -74,16 +85,34 @@ export default function CommunityClient() {
   }, [])
 
   useEffect(() => {
-    if (!isSignedIn || tab !== "gallery") return
+    if (!sortMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSortMenuOpen(false)
+    }
+    document.addEventListener("mousedown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [sortMenuOpen])
+
+  useEffect(() => {
+    if (!isSignedIn || tab !== "gallery" || selected) return
     const handleKeydown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
         setIsSearchOpen((prev) => !prev)
       }
     }
     window.addEventListener("keydown", handleKeydown)
     return () => window.removeEventListener("keydown", handleKeydown)
-  }, [isSignedIn, tab])
+  }, [isSignedIn, tab, selected])
 
   const loadGallery = useCallback(async () => {
     if (!isSignedIn) return
@@ -145,17 +174,6 @@ export default function CommunityClient() {
     else loadMine()
   }, [isSignedIn, tab, loadGallery, loadMine])
 
-  useEffect(() => {
-    if (!selected) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSelected(null)
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [selected])
-
   const handleToggleLike = async (item: CommunitySubmissionDTO, e?: React.MouseEvent) => {
     e?.stopPropagation()
     if (item.status !== "approved") return
@@ -169,6 +187,7 @@ export default function CommunityClient() {
         row.id === item.id ? { ...row, likedByMe: data.liked, likeCount: data.likeCount } : row
       setItems((prev) => prev.map(patch))
       setMineItems((prev) => prev.map(patch))
+      setModalList((prev) => (prev ? prev.map(patch) : null))
       setSelected((prev) => (prev ? patch(prev) : null))
     } catch {
       showSakugaToast("Could not update like")
@@ -178,7 +197,9 @@ export default function CommunityClient() {
   const handleDownload = async (item: CommunitySubmissionDTO) => {
     try {
       if (item.status === "approved") {
-        fetch(`/api/community/${encodeURIComponent(item.id)}/download`, { method: "POST" }).catch(() => {})
+        fetch(`/api/community/${encodeURIComponent(item.id)}/download`, { method: "POST" }).catch(
+          () => {}
+        )
       }
       const res = await fetch(item.fullUrl)
       if (!res.ok) throw new Error("Download failed")
@@ -200,6 +221,7 @@ export default function CommunityClient() {
         const bump = (row: CommunitySubmissionDTO) =>
           row.id === item.id ? { ...row, downloadCount: row.downloadCount + 1 } : row
         setItems((prev) => prev.map(bump))
+        setModalList((prev) => (prev ? prev.map(bump) : null))
         setSelected((prev) => (prev ? bump(prev) : null))
       }
       showSakugaToast("Download started")
@@ -219,6 +241,7 @@ export default function CommunityClient() {
     }
     setItems((prev) => prev.filter((r) => r.id !== item.id))
     setMineItems((prev) => prev.filter((r) => r.id !== item.id))
+    setModalList((prev) => (prev ? prev.filter((r) => r.id !== item.id) : null))
     setSelected(null)
     showSakugaToast("Submission deleted")
   }
@@ -240,6 +263,7 @@ export default function CommunityClient() {
     }
     if (data.autoHidden) {
       setItems((prev) => prev.filter((r) => r.id !== item.id))
+      setModalList((prev) => (prev ? prev.filter((r) => r.id !== item.id) : null))
       setSelected(null)
       showSakugaToast("Reported and queued for review")
     } else {
@@ -251,31 +275,34 @@ export default function CommunityClient() {
   const activeModalItems = modalList ?? visibleItems
   const selectedIndex = selected ? activeModalItems.findIndex((i) => i.id === selected.id) : -1
   const categoryOptions = useMemo(() => ["All", ...COMMUNITY_CATEGORIES], [])
+  const currentSortLabel = SORT_OPTIONS.find((o) => o.value === sort)?.label ?? "Newest"
 
   return (
     <main className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] flex flex-col">
       <Header showBackButton={true} backUrl="/" />
 
-      <div className="flex-1 pt-28 pb-20 px-4 sm:px-6 lg:px-8 max-w-[90%] md:max-w-[88%] xl:max-w-[85%] w-full mx-auto">
+      <div className="flex-1 pt-24 pb-28 px-4 sm:px-6 lg:px-8 max-w-[90%] md:max-w-[88%] xl:max-w-[85%] w-full mx-auto">
         {!isLoaded ? (
-          <div className="py-28 flex items-center justify-center">
+          <div className="py-24 flex items-center justify-center">
             <div className="w-5 h-5 border border-white/20 border-t-[#EDEDED] rounded-full animate-spin" />
           </div>
         ) : !isSignedIn ? (
-          <section className="max-w-md mx-auto my-16 rounded-2xl bg-[#121212] border border-white/[0.08] p-8">
-            <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-white/[0.08] flex items-center justify-center mb-6">
+          <section className="max-w-md mx-auto my-20 rounded-2xl bg-[#111112] border border-white/[0.08] p-8">
+            <div className="w-10 h-10 rounded-xl bg-[#18181A] border border-white/[0.08] flex items-center justify-center mb-6">
               <Lock className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
             </div>
             <h1 className="font-aspekta text-2xl font-normal tracking-tight text-[#EDEDED]">
               Members archive
             </h1>
             <p className="text-sm text-[#8E8E8E] mt-2 leading-relaxed">
-              Sign in with your WallWidgy account to view community uploads and submit your own
-              wallpapers.
+              Sign in with your WallWidgy account to browse reviewed uploads and submit your own.
             </p>
-            <div className="mt-6 flex items-center gap-3">
+            <div className="mt-6 flex items-center gap-2">
               <SignInButton mode="modal">
-                <button className="h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
+                <button
+                  type="button"
+                  className="h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
+                >
                   Sign in
                 </button>
               </SignInButton>
@@ -289,22 +316,25 @@ export default function CommunityClient() {
           </section>
         ) : (
           <>
-            {/* Editorial Header — matches home page weight and restraint */}
-            <header className="pb-8 border-b border-white/[0.06]">
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            {/* Compact Editorial Header */}
+            <header className="pb-6 border-b border-white/[0.06]">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
-                  <h1 className="font-aspekta text-4xl sm:text-5xl font-normal tracking-tight text-[#EDEDED] leading-none">
+                  <h1 className="font-aspekta text-3xl sm:text-4xl font-normal tracking-tight text-[#EDEDED] leading-none">
                     Community
                   </h1>
-                  <p className="mt-3 text-sm text-[#8E8E8E]">
-                    Reviewed wallpapers submitted by WallWidgy members
-                    {tab === "gallery" && !loading ? (
-                      <span className="font-mono tabular-nums text-[#5E5E64]"> · {total}</span>
-                    ) : null}
+                  <p className="mt-2 text-xs text-[#8E8E8E]">
+                    {tab === "mine" ? "Your submissions and review status" : "Reviewed member uploads"}
+                    {!loading && (
+                      <span className="font-mono tabular-nums text-[#66666A]">
+                        {" · "}
+                        {tab === "mine" ? mineItems.length : total}
+                      </span>
+                    )}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {isAdmin && (
                     <Link
                       href="/admin/community"
@@ -319,7 +349,7 @@ export default function CommunityClient() {
                     onClick={() => setTab(tab === "gallery" ? "mine" : "gallery")}
                     className={`h-9 px-4 rounded-full border text-xs font-medium transition-colors ${
                       tab === "mine"
-                        ? "bg-white/[0.12] border-white/[0.18] text-[#EDEDED]"
+                        ? "bg-white/[0.10] border-white/[0.16] text-[#EDEDED]"
                         : "bg-white/[0.04] border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08]"
                     }`}
                   >
@@ -327,7 +357,7 @@ export default function CommunityClient() {
                   </button>
                   <Link
                     href="/community/submit"
-                    className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors active:scale-95"
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
                   >
                     <Upload className="w-4 h-4 stroke-[1.5]" />
                     <span>Submit</span>
@@ -336,19 +366,19 @@ export default function CommunityClient() {
               </div>
             </header>
 
-            {/* Filter Rail */}
+            {/* Tight Filter Toolbar */}
             {tab === "gallery" && (
-              <div className="py-6 space-y-4">
+              <div className="py-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.04] border border-white/[0.08] self-start">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/[0.04] border border-white/[0.08] self-start">
                     {(["All", "Mobile", "Desktop"] as const).map((opt) => (
                       <button
                         key={opt}
                         type="button"
                         onClick={() => setOrientation(opt)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                        className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-medium transition-colors ${
                           orientation === opt
-                            ? "bg-[#EDEDED] text-black shadow-xs"
+                            ? "bg-[#EDEDED] text-[#0A0A0A]"
                             : "text-[#8E8E8E] hover:text-[#EDEDED]"
                         }`}
                       >
@@ -359,224 +389,266 @@ export default function CommunityClient() {
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <select
-                      aria-label="Sort community wallpapers"
-                      value={sort}
-                      onChange={(e) => setSort(e.target.value as CommunitySort)}
-                      className="h-9 px-3.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-medium text-[#EDEDED] focus:outline-none focus:border-white/[0.2] cursor-pointer"
-                    >
-                      <option value="newest" className="bg-[#121212]">Newest</option>
-                      <option value="popular" className="bg-[#121212]">Most liked</option>
-                      <option value="downloads" className="bg-[#121212]">Most downloaded</option>
-                    </select>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {/* Custom Darkroom Sort Menu */}
+                    <div ref={sortMenuRef} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setSortMenuOpen((prev) => !prev)}
+                        aria-haspopup="menu"
+                        aria-expanded={sortMenuOpen}
+                        className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
+                      >
+                        <span>{currentSortLabel}</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 stroke-[1.5] text-[#8E8E8E] transition-transform duration-150 ${
+                            sortMenuOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {sortMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute right-0 mt-2 w-44 rounded-xl bg-[#141416] border border-white/[0.08] py-1 z-30 shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
+                        >
+                          {SORT_OPTIONS.map((opt) => {
+                            const active = sort === opt.value
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setSort(opt.value)
+                                  setSortMenuOpen(false)
+                                }}
+                                className={`w-full px-3 h-8 flex items-center justify-between text-xs transition-colors ${
+                                  active
+                                    ? "text-[#EDEDED] bg-white/[0.06]"
+                                    : "text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.04]"
+                                }`}
+                              >
+                                <span>{opt.label}</span>
+                                {active && <Check className="w-3.5 h-3.5 stroke-[1.5] text-[#EDEDED]" />}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
 
                     <LayoutModePill layoutMode={layoutMode} onChange={handleLayoutChange} />
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-                  {categoryOptions.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategory(cat)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-all duration-200 active:scale-95 border ${
-                        category === cat
-                          ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
-                          : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+                  {categoryOptions.map((cat) => {
+                    const active = category === cat
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategory(cat)}
+                        className={`h-8 px-3 rounded-full text-xs font-medium shrink-0 transition-colors border ${
+                          active
+                            ? "bg-[#EDEDED] text-[#0A0A0A] border-transparent"
+                            : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             )}
 
             {/* Gallery Body */}
-            {error ? (
-              <div className="my-12 rounded-2xl bg-[#121212] border border-white/[0.08] p-8 text-center">
-                <p className="text-sm text-[#EDEDED]">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => (tab === "gallery" ? loadGallery() : loadMine())}
-                  className="mt-4 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : loading ? (
-              <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 mt-2">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className={`rounded-2xl bg-white/[0.04] animate-pulse ${
-                      orientation === "Mobile" ? "aspect-[9/16]" : "aspect-[3/2]"
-                    }`}
-                  />
-                ))}
-              </div>
-            ) : visibleItems.length === 0 ? (
-              <div className="my-16 text-center max-w-sm mx-auto">
-                <p className="text-sm font-medium text-[#EDEDED]">
-                  {tab === "mine"
-                    ? "No submissions yet"
-                    : "No community wallpapers match these filters"}
-                </p>
-                <p className="text-xs text-[#8E8E8E] mt-1.5 leading-relaxed">
-                  {tab === "mine"
-                    ? "Submit a wallpaper to see its review status here."
-                    : "Adjust the filters above or share the first wallpaper in this category."}
-                </p>
-                <Link
-                  href="/community/submit"
-                  className="inline-flex items-center gap-2 mt-5 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
-                >
-                  <Upload className="w-4 h-4 stroke-[1.5]" />
-                  <span>Submit wallpaper</span>
-                </Link>
-              </div>
-            ) : (
-              <MasonryOrGrid
-                layoutMode={layoutMode}
-                breakpointCols={DEFAULT_MASONRY_BREAKPOINTS}
-                gridClassName="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
-                masonryClassName="my-masonry-grid"
-              >
-                {visibleItems.map((item, index) => {
-                  const statusMeta = STATUS_LABEL[item.status]
-                  // Matches WallpaperGrid.tsx verbatim:
-                  // - Masonry: each card uses its own orientation (Mobile -> 9/16, Desktop -> 3/2)
-                  // - Grid: uniform contact-sheet cells driven by active filter (Mobile -> 9/16, All/Desktop -> 3/2)
-                  const isPortraitAspect =
-                    layoutMode === "masonry"
-                      ? item.orientation === "Mobile"
-                      : orientation === "Mobile"
-                  return (
+            <div className={tab === "mine" ? "pt-6" : "pt-2"}>
+              {error ? (
+                <div className="my-12 rounded-2xl bg-[#111112] border border-white/[0.08] p-8 text-center">
+                  <p className="text-sm text-[#EDEDED]">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => (tab === "gallery" ? loadGallery() : loadMine())}
+                    className="mt-4 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : loading ? (
+                <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
+                  {Array.from({ length: 8 }).map((_, i) => (
                     <div
-                      key={item.id}
-                      className={`${layoutMode === "masonry" ? "mb-4 sm:mb-6" : ""} ${
-                        index >= 8 ? "wallpaper-card-deferred" : ""
+                      key={i}
+                      className={`rounded-2xl bg-[#141416] border border-white/[0.05] ${
+                        orientation === "Mobile" ? "aspect-[9/16]" : "aspect-[3/2]"
                       }`}
-                    >
-                      <article
-                        onClick={() => setSelected(item)}
-                        className={`group relative ${
-                          isPortraitAspect ? "aspect-[9/16]" : "aspect-[3/2]"
-                        } overflow-hidden rounded-2xl bg-white/5 cursor-pointer transition-all duration-300 md:duration-500 hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30`}
-                        style={{ contain: "layout style paint" }}
+                    />
+                  ))}
+                </div>
+              ) : visibleItems.length === 0 ? (
+                <div className="my-20 text-center max-w-sm mx-auto">
+                  <p className="text-sm font-medium text-[#EDEDED]">
+                    {tab === "mine" ? "No submissions yet" : "No wallpapers match these filters"}
+                  </p>
+                  <p className="text-xs text-[#8E8E8E] mt-2 leading-relaxed">
+                    {tab === "mine"
+                      ? "Upload a wallpaper to track its review status here."
+                      : "Change the filters above or share the first wallpaper here."}
+                  </p>
+                  <Link
+                    href="/community/submit"
+                    className="inline-flex items-center gap-2 mt-6 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
+                  >
+                    <Upload className="w-4 h-4 stroke-[1.5]" />
+                    <span>Submit wallpaper</span>
+                  </Link>
+                </div>
+              ) : (
+                <MasonryOrGrid
+                  layoutMode={layoutMode}
+                  breakpointCols={DEFAULT_MASONRY_BREAKPOINTS}
+                  gridClassName="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4"
+                  masonryClassName="my-masonry-grid"
+                >
+                  {visibleItems.map((item, index) => {
+                    const statusMeta = STATUS_LABEL[item.status]
+                    const isPortraitAspect =
+                      layoutMode === "masonry"
+                        ? item.orientation === "Mobile"
+                        : orientation === "Mobile"
+                    return (
+                      <div
+                        key={item.id}
+                        className={`${layoutMode === "masonry" ? "mb-4 sm:mb-6" : ""} ${
+                          index >= 8 ? "wallpaper-card-deferred" : ""
+                        }`}
                       >
-                        <img
-                          src={item.thumbUrl}
-                          alt={item.title}
-                          loading={index < 12 ? "eager" : "lazy"}
-                          decoding="async"
-                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                        />
-
-                        {/* Gradient overlay matching main WallpaperCard */}
-                        <div
-                          className={`absolute inset-0 transition-opacity duration-300 pointer-events-none ${
-                            tab === "mine"
-                              ? "opacity-90"
-                              : "opacity-0 group-hover:opacity-100"
-                          }`}
-                          style={{
-                            background:
-                              "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0.2) 100%)",
+                        <article
+                          onClick={() => {
+                            setModalList(null)
+                            setSelected(item)
                           }}
-                        />
-
-                        {/* Top badges matching main WallpaperCard */}
-                        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
-                          {tab === "mine" && statusMeta ? (
-                            <div className="bg-black/65 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-full text-[11px] font-medium shadow-sm">
-                              <span className={statusMeta.tone}>{statusMeta.label}</span>
-                            </div>
-                          ) : (
-                            <div className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm transition-all duration-300 group-hover:shadow-lg">
-                              {item.width}×{item.height}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10 pointer-events-none">
-                          <div className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition-all duration-300 group-hover:bg-white/20">
-                            {item.orientation}
-                          </div>
-                        </div>
-
-                        {/* Bottom overlay matching main WallpaperCard */}
-                        <div
-                          className={`absolute inset-0 flex flex-col justify-end p-5 transition-all duration-300 pointer-events-none ${
-                            tab === "mine"
-                              ? "opacity-100"
-                              : "opacity-0 group-hover:opacity-100"
-                          }`}
+                          className={`group relative ${
+                            isPortraitAspect ? "aspect-[9/16]" : "aspect-[3/2]"
+                          } overflow-hidden rounded-2xl bg-[#141416] cursor-pointer focus-within:ring-1 focus-within:ring-white/30`}
+                          style={{ contain: "layout style paint" }}
                         >
-                          <div className="mb-3 min-w-0">
-                            <h3 className="text-[15px] font-medium text-white/90 truncate transition-all duration-300 transform translate-y-1 group-hover:translate-y-0">
-                              {item.title}
-                            </h3>
-                            <p className="text-[11px] text-white/65 truncate">
-                              {item.author.name}
-                            </p>
+                          <img
+                            src={item.thumbUrl}
+                            alt={item.title}
+                            loading={index < 12 ? "eager" : "lazy"}
+                            decoding="async"
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+
+                          {/* Quiet darkroom scrim on hover (or always on My uploads) */}
+                          <div
+                            className={`absolute inset-0 transition-opacity duration-200 pointer-events-none ${
+                              tab === "mine"
+                                ? "opacity-100"
+                                : "opacity-0 group-hover:opacity-100"
+                            }`}
+                            style={{
+                              background:
+                                "linear-gradient(to top, rgba(10,10,10,0.88) 0%, rgba(10,10,10,0.36) 42%, rgba(10,10,10,0) 75%)",
+                            }}
+                          />
+
+                          {/* Status pill only on My uploads; subtle resolution on hover in gallery */}
+                          <div className="absolute top-3 left-3 flex items-center gap-2 z-10 pointer-events-none">
+                            {tab === "mine" && statusMeta ? (
+                              <span className="h-6 px-2 rounded-full bg-[#0A0A0A]/80 border border-white/[0.1] text-[11px] font-medium inline-flex items-center">
+                                <span className={statusMeta.tone}>{statusMeta.label}</span>
+                              </span>
+                            ) : (
+                              <span className="h-6 px-2 rounded-full bg-[#0A0A0A]/75 border border-white/[0.1] text-[11px] font-mono tabular-nums text-[#EDEDED] inline-flex items-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                {item.width}×{item.height}
+                              </span>
+                            )}
                           </div>
 
-                          <div className="flex items-center gap-2 pointer-events-auto">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                void handleDownload(item)
-                              }}
-                              aria-label="Download wallpaper"
-                              className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                            >
-                              <Download className="w-4 h-4" />
-                            </button>
+                          {/* Orientation pill on hover */}
+                          <div className="absolute top-3 right-3 z-10 pointer-events-none">
+                            <span className="h-6 px-2 rounded-full bg-[#0A0A0A]/75 border border-white/[0.1] text-[11px] text-[#EDEDED] inline-flex items-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                              {item.orientation}
+                            </span>
+                          </div>
 
-                            {item.status === "approved" && (
+                          {/* Bottom metadata & actions */}
+                          <div
+                            className={`absolute inset-x-0 bottom-0 p-4 flex flex-col gap-3 transition-opacity duration-200 pointer-events-none ${
+                              tab === "mine"
+                                ? "opacity-100"
+                                : "opacity-0 group-hover:opacity-100"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-medium text-[#EDEDED] truncate">
+                                {item.title}
+                              </h3>
+                              <p className="text-xs text-[#EDEDED]/65 truncate mt-0.5">
+                                {item.author.name}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 pointer-events-auto">
                               <button
                                 type="button"
-                                onClick={(e) => handleToggleLike(item, e)}
-                                aria-label={item.likedByMe ? "Unlike" : "Like"}
-                                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 text-xs font-mono tabular-nums z-10 ${
-                                  item.likedByMe
-                                    ? "bg-black/60 text-rose-400"
-                                    : "bg-black/60 text-white hover:bg-black/70"
-                                }`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  void handleDownload(item)
+                                }}
+                                aria-label="Download wallpaper"
+                                className="w-8 h-8 rounded-full bg-[#0A0A0A]/75 border border-white/[0.1] text-[#EDEDED] hover:bg-[#0A0A0A] inline-flex items-center justify-center transition-colors"
                               >
-                                <Heart
-                                  className={`w-4 h-4 ${item.likedByMe ? "fill-rose-400" : ""}`}
-                                />
-                                <span>{item.likeCount}</span>
+                                <Download className="w-4 h-4 stroke-[1.5]" />
                               </button>
-                            )}
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setSelected(item)
-                              }}
-                              aria-label="Open preview"
-                              className="p-2 rounded-full bg-black/60 text-white hover:bg-black/70 backdrop-blur-sm transition-all duration-300 hover:scale-105 transform translate-y-2 group-hover:translate-y-0 z-10"
-                            >
-                              <Expand className="w-4 h-4" />
-                            </button>
+                              {item.status === "approved" && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleToggleLike(item, e)}
+                                  aria-label={item.likedByMe ? "Unlike" : "Like"}
+                                  className={`h-8 px-2.5 rounded-full bg-[#0A0A0A]/75 border border-white/[0.1] hover:bg-[#0A0A0A] inline-flex items-center gap-1.5 text-xs font-mono tabular-nums transition-colors ${
+                                    item.likedByMe ? "text-[#DF8484]" : "text-[#EDEDED]"
+                                  }`}
+                                >
+                                  <Heart
+                                    className={`w-3.5 h-3.5 stroke-[1.5] ${
+                                      item.likedByMe ? "fill-[#DF8484]" : ""
+                                    }`}
+                                  />
+                                  <span>{item.likeCount}</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setModalList(null)
+                                  setSelected(item)
+                                }}
+                                aria-label="Open preview"
+                                className="w-8 h-8 rounded-full bg-[#0A0A0A]/75 border border-white/[0.1] text-[#EDEDED] hover:bg-[#0A0A0A] inline-flex items-center justify-center transition-colors"
+                              >
+                                <Expand className="w-4 h-4 stroke-[1.5]" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
 
-                        {/* Highlight border matching main WallpaperCard */}
-                        <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none" />
-                      </article>
-                    </div>
-                  )
-                })}
-              </MasonryOrGrid>
-            )}
+                          {/* Quiet hairline highlight on hover */}
+                          <div className="absolute inset-0 rounded-2xl border border-transparent group-hover:border-white/[0.14] transition-colors duration-200 pointer-events-none" />
+                        </article>
+                      </div>
+                    )
+                  })}
+                </MasonryOrGrid>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -584,6 +656,8 @@ export default function CommunityClient() {
       <CommunityWallpaperModal
         isOpen={Boolean(selected)}
         item={selected}
+        currentIndex={selectedIndex}
+        totalCount={activeModalItems.length}
         isAdmin={isAdmin}
         hasPrevious={selectedIndex > 0}
         hasNext={selectedIndex >= 0 && selectedIndex < activeModalItems.length - 1}
@@ -606,18 +680,22 @@ export default function CommunityClient() {
       />
 
       {/* Persistent floating search trigger capsule (matches main SearchBar.tsx) */}
-      {isSignedIn && tab === "gallery" && (
+      {isSignedIn && tab === "gallery" && !selected && (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-full max-w-[90%] md:max-w-[88%] xl:max-w-[85%] px-4 md:px-6 lg:px-8 pointer-events-none z-40 flex justify-center">
           <button
             type="button"
             onClick={() => setIsSearchOpen(true)}
-            onMouseEnter={() => { void preloadCommunitySearch() }}
-            onFocus={() => { void preloadCommunitySearch() }}
-            className="pointer-events-auto group relative bg-[#0A0A0A] rounded-full flex items-center justify-center shadow-xl border border-white/10 hover:border-white/25 hover:bg-[#141414] transition-all duration-200 active:scale-95 w-10 h-10 md:w-auto md:h-10 md:px-4"
-            aria-label="Search community wallpapers"
+            onMouseEnter={() => {
+              void preloadCommunitySearch()
+            }}
+            onFocus={() => {
+              void preloadCommunitySearch()
+            }}
+            className="pointer-events-auto group relative bg-[#0A0A0A] rounded-full flex items-center justify-center border border-white/[0.12] hover:border-white/[0.24] hover:bg-[#141416] transition-colors duration-150 w-10 h-10 md:w-auto md:h-10 md:px-4 shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
+            aria-label="Search community"
           >
-            <div className="flex items-center gap-2.5 relative z-10">
-              <Search className="w-4 h-4 text-[#8E8E8E] group-hover:text-[#EDEDED] transition-colors" />
+            <div className="flex items-center gap-2">
+              <Search className="w-4 h-4 stroke-[1.5] text-[#8E8E8E] group-hover:text-[#EDEDED] transition-colors" />
               <span className="text-[#8E8E8E] group-hover:text-[#EDEDED] text-xs hidden md:inline font-normal transition-colors">
                 Search community
               </span>

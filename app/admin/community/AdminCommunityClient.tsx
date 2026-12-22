@@ -206,7 +206,7 @@ export default function AdminCommunityClient() {
             </p>
             <Link
               href="/community"
-              className="inline-flex items-center mt-6 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium"
+              className="inline-flex items-center mt-6 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium"
             >
               Back to community
             </Link>
@@ -223,20 +223,20 @@ export default function AdminCommunityClient() {
                 </p>
               </div>
 
-              <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08] overflow-x-auto">
+              <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.04] border border-white/[0.08] overflow-x-auto">
                 {tabs.map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setTab(t.id)}
-                    className={`inline-flex items-center gap-2 h-8 px-3 rounded-md text-xs font-medium shrink-0 transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-all ${
                       tab === t.id
-                        ? "bg-[#222224] text-[#EDEDED]"
+                        ? "bg-[#EDEDED] text-black shadow-xs"
                         : "text-[#8E8E8E] hover:text-[#EDEDED]"
                     }`}
                   >
                     <span>{t.label}</span>
-                    <span className="font-mono tabular-nums text-[11px] text-[#5E5E64]">
+                    <span className={`font-mono tabular-nums text-[11px] ${tab === t.id ? "text-black/60" : "text-[#5E5E64]"}`}>
                       {t.count}
                     </span>
                   </button>
@@ -250,7 +250,7 @@ export default function AdminCommunityClient() {
                 <button
                   type="button"
                   onClick={loadQueue}
-                  className="mt-4 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium"
+                  className="mt-4 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium"
                 >
                   Retry
                 </button>
@@ -436,7 +436,7 @@ export default function AdminCommunityClient() {
                                 key={reason}
                                 type="button"
                                 onClick={() => patchDraft(item.id, { rejectReason: reason })}
-                                className="h-7 px-2.5 rounded-md bg-[#181818] hover:bg-[#222224] border border-white/[0.06] text-[11px] text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
+                                className="h-7 px-3 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
                               >
                                 {reason}
                               </button>
@@ -450,7 +450,7 @@ export default function AdminCommunityClient() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => performAction(item, "dismiss_reports")}
-                              className="h-9 px-3.5 rounded-lg bg-[#181818] hover:bg-[#222224] border border-white/[0.08] text-xs font-medium text-[#EDEDED] disabled:opacity-40"
+                              className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#EDEDED] disabled:opacity-40"
                             >
                               Dismiss reports
                             </button>
@@ -460,7 +460,7 @@ export default function AdminCommunityClient() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => performAction(item, "reject")}
-                              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
+                              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
                             >
                               <X className="w-3.5 h-3.5 stroke-[1.5]" />
                               <span>Reject</span>
@@ -471,7 +471,7 @@ export default function AdminCommunityClient() {
                               type="button"
                               disabled={isBusy}
                               onClick={() => performAction(item, "remove")}
-                              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
+                              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
                             >
                               <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
                               <span>Remove</span>
@@ -481,7 +481,7 @@ export default function AdminCommunityClient() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => performAction(item, "approve")}
-                            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40"
+                            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40"
                           >
                             <Check className="w-3.5 h-3.5 stroke-[1.5]" />
                             <span>

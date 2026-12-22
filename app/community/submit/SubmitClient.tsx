@@ -59,11 +59,11 @@ function ChipInput({
           {values.length}/{max}
         </span>
       </div>
-      <div className="rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-white/[0.2] transition-colors">
+      <div className="rounded-xl bg-[#0A0A0A] border border-white/[0.08] px-3 py-2 flex flex-wrap items-center gap-1.5 focus-within:border-white/[0.2] transition-colors">
         {values.map((v) => (
           <span
             key={v}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1A1A1A] border border-white/[0.06] text-xs text-[#EDEDED]"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-xs text-[#EDEDED]"
           >
             <span>{v}</span>
             <button
@@ -240,7 +240,7 @@ export default function SubmitClient() {
             </p>
             <div className="mt-6">
               <SignInButton mode="modal">
-                <button className="h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
+                <button className="h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
                   Sign in
                 </button>
               </SignInButton>
@@ -259,7 +259,7 @@ export default function SubmitClient() {
             <div className="mt-6 flex items-center gap-3">
               <Link
                 href="/community"
-                className="h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium inline-flex items-center transition-colors"
+                className="h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium inline-flex items-center transition-colors"
               >
                 Back to community
               </Link>
@@ -280,7 +280,7 @@ export default function SubmitClient() {
                   setConfirmedRights(false)
                   setSubmittedOk(false)
                 }}
-                className="h-9 px-4 rounded-lg border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] text-xs font-medium transition-colors"
+                className="h-9 px-4 rounded-full border border-white/[0.08] bg-white/[0.04] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08] text-xs font-medium transition-colors"
               >
                 Submit another
               </button>
@@ -373,16 +373,19 @@ export default function SubmitClient() {
                     </div>
 
                     {extracted.primaryColors.length > 0 && (
-                      <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                      <div className="pt-3 border-t border-white/[0.06] space-y-2">
                         <span className="text-xs text-[#8E8E8E]">{extracted.colorPalette}</span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#181818] flex gap-[2px]">
                           {extracted.primaryColors.map((hex) => (
-                            <span
-                              key={hex}
-                              title={hex}
-                              className="w-4 h-4 rounded-sm border border-white/15"
-                              style={{ backgroundColor: hex }}
-                            />
+                            <div key={hex} className="flex-1 min-w-0 flex flex-col">
+                              <span
+                                className="block w-full h-7"
+                                style={{ backgroundColor: hex }}
+                              />
+                              <span className="py-1 text-center text-[10px] font-mono tabular-nums text-[#8E8E8E] bg-[#141416] truncate">
+                                {hex.toUpperCase()}
+                              </span>
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -418,10 +421,10 @@ export default function SubmitClient() {
                         key={cat}
                         type="button"
                         onClick={() => setCategory(cat)}
-                        className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all active:scale-95 ${
                           category === cat
-                            ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
-                            : "bg-[#0A0A0A] text-[#8E8E8E] border-white/[0.08] hover:text-[#EDEDED]"
+                            ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                            : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
                         }`}
                       >
                         {cat}
@@ -571,14 +574,14 @@ export default function SubmitClient() {
                   <button
                     type="button"
                     onClick={() => router.push("/community")}
-                    className="h-9 px-4 rounded-lg text-xs font-medium text-[#8E8E8E] hover:text-[#EDEDED]"
+                    className="h-9 px-4 rounded-full text-xs font-medium text-[#8E8E8E] hover:text-[#EDEDED]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting || processing || !file}
-                    className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40 transition-colors"
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40 transition-colors active:scale-95"
                   >
                     <Upload className="w-4 h-4 stroke-[1.5]" />
                     <span>{submitting ? "Uploading" : "Submit for review"}</span>

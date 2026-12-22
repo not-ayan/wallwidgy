@@ -64,7 +64,7 @@ export default function ProfileSubmissionsSection({ isSignedIn }: { isSignedIn: 
           {isAdmin && (
             <Link
               href="/admin/community"
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#1A1A1A] hover:bg-[#222224] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
             >
               <ShieldCheck className="w-3.5 h-3.5 stroke-[1.5] text-[#8E8E8E]" />
               <span>Moderation</span>
@@ -72,7 +72,7 @@ export default function ProfileSubmissionsSection({ isSignedIn }: { isSignedIn: 
           )}
           <Link
             href="/community/submit"
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
           >
             <Upload className="w-3.5 h-3.5 stroke-[1.5]" />
             <span>Submit</span>

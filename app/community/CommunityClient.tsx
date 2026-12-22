@@ -5,6 +5,8 @@ import Link from "next/link"
 import dynamic from "next/dynamic"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
+  Download,
+  Expand,
   Heart,
   Lock,
   Monitor,
@@ -35,6 +37,9 @@ const CommunityWallpaperModal = dynamic(
   { ssr: false }
 )
 
+const preloadCommunitySearch = () => import("@/app/components/CommunityInteractiveSearch")
+const CommunityInteractiveSearch = dynamic(preloadCommunitySearch, { ssr: false })
+
 type ViewTab = "gallery" | "mine"
 type OrientationFilter = "All" | "Mobile" | "Desktop"
 
@@ -51,8 +56,8 @@ export default function CommunityClient() {
   const [category, setCategory] = useState<string>("All")
   const [sort, setSort] = useState<CommunitySort>("newest")
   const { layoutMode, handleLayoutChange } = useResponsiveGridLayout("masonry")
-  const [searchInput, setSearchInput] = useState("")
-  const [query, setQuery] = useState("")
+  const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const [isMac, setIsMac] = useState(false)
 
   const [items, setItems] = useState<CommunitySubmissionDTO[]>([])
   const [mineItems, setMineItems] = useState<CommunitySubmissionDTO[]>([])
@@ -62,11 +67,23 @@ export default function CommunityClient() {
   const [error, setError] = useState<string | null>(null)
 
   const [selected, setSelected] = useState<CommunitySubmissionDTO | null>(null)
+  const [modalList, setModalList] = useState<CommunitySubmissionDTO[] | null>(null)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(searchInput.trim()), 240)
-    return () => window.clearTimeout(timer)
-  }, [searchInput])
+    setIsMac(navigator?.platform?.includes("Mac") || false)
+  }, [])
+
+  useEffect(() => {
+    if (!isSignedIn || tab !== "gallery") return
+    const handleKeydown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+        e.preventDefault()
+        setIsSearchOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener("keydown", handleKeydown)
+    return () => window.removeEventListener("keydown", handleKeydown)
+  }, [isSignedIn, tab])
 
   const loadGallery = useCallback(async () => {
     if (!isSignedIn) return
@@ -77,7 +94,6 @@ export default function CommunityClient() {
       if (category !== "All") params.set("category", category)
       if (orientation !== "All") params.set("orientation", orientation)
       params.set("sort", sort)
-      if (query) params.set("q", query)
       params.set("limit", "60")
 
       const res = await fetch(`/api/community?${params.toString()}`, { cache: "no-store" })
@@ -98,7 +114,7 @@ export default function CommunityClient() {
     } finally {
       setLoading(false)
     }
-  }, [isSignedIn, category, orientation, sort, query])
+  }, [isSignedIn, category, orientation, sort])
 
   const loadMine = useCallback(async () => {
     if (!isSignedIn) return
@@ -232,7 +248,8 @@ export default function CommunityClient() {
   }
 
   const visibleItems = tab === "gallery" ? items : mineItems
-  const selectedIndex = selected ? visibleItems.findIndex((i) => i.id === selected.id) : -1
+  const activeModalItems = modalList ?? visibleItems
+  const selectedIndex = selected ? activeModalItems.findIndex((i) => i.id === selected.id) : -1
   const categoryOptions = useMemo(() => ["All", ...COMMUNITY_CATEGORIES], [])
 
   return (
@@ -258,13 +275,13 @@ export default function CommunityClient() {
             </p>
             <div className="mt-6 flex items-center gap-3">
               <SignInButton mode="modal">
-                <button className="h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
+                <button className="h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors">
                   Sign in
                 </button>
               </SignInButton>
               <Link
                 href="/"
-                className="h-9 px-4 rounded-lg border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] text-xs font-medium inline-flex items-center transition-colors"
+                className="h-9 px-4 rounded-full border border-white/[0.08] bg-white/[0.04] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08] text-xs font-medium inline-flex items-center transition-colors"
               >
                 Back
               </Link>
@@ -291,7 +308,7 @@ export default function CommunityClient() {
                   {isAdmin && (
                     <Link
                       href="/admin/community"
-                      className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-[#121212] hover:bg-[#1A1A1A] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
+                      className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
                     >
                       <ShieldCheck className="w-4 h-4 stroke-[1.5] text-[#8E8E8E]" />
                       <span>Moderation</span>
@@ -300,17 +317,17 @@ export default function CommunityClient() {
                   <button
                     type="button"
                     onClick={() => setTab(tab === "gallery" ? "mine" : "gallery")}
-                    className={`h-9 px-3.5 rounded-lg border text-xs font-medium transition-colors ${
+                    className={`h-9 px-4 rounded-full border text-xs font-medium transition-colors ${
                       tab === "mine"
-                        ? "bg-[#1A1A1A] border-white/[0.16] text-[#EDEDED]"
-                        : "bg-transparent border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED]"
+                        ? "bg-white/[0.12] border-white/[0.18] text-[#EDEDED]"
+                        : "bg-white/[0.04] border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08]"
                     }`}
                   >
                     {tab === "mine" ? "All uploads" : "My uploads"}
                   </button>
                   <Link
                     href="/community/submit"
-                    className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors active:scale-95"
                   >
                     <Upload className="w-4 h-4 stroke-[1.5]" />
                     <span>Submit</span>
@@ -322,72 +339,52 @@ export default function CommunityClient() {
             {/* Filter Rail */}
             {tab === "gallery" && (
               <div className="py-6 space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="w-4 h-4 stroke-[1.5] text-[#5E5E64] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="Search title, series, tag"
-                      className="w-full h-9 bg-[#121212] border border-white/[0.08] rounded-lg pl-10 pr-14 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2] transition-colors"
-                    />
-                    {searchInput && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.04] border border-white/[0.08] self-start">
+                    {(["All", "Mobile", "Desktop"] as const).map((opt) => (
                       <button
+                        key={opt}
                         type="button"
-                        onClick={() => setSearchInput("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#8E8E8E] hover:text-[#EDEDED]"
+                        onClick={() => setOrientation(opt)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                          orientation === opt
+                            ? "bg-[#EDEDED] text-black shadow-xs"
+                            : "text-[#8E8E8E] hover:text-[#EDEDED]"
+                        }`}
                       >
-                        Clear
+                        {opt === "Mobile" && <Smartphone className="w-3.5 h-3.5 stroke-[1.5]" />}
+                        {opt === "Desktop" && <Monitor className="w-3.5 h-3.5 stroke-[1.5]" />}
+                        <span>{opt}</span>
                       </button>
-                    )}
+                    ))}
                   </div>
 
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-white/[0.08]">
-                      {(["All", "Mobile", "Desktop"] as const).map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setOrientation(opt)}
-                          className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-xs font-medium transition-colors ${
-                            orientation === opt
-                              ? "bg-[#222224] text-[#EDEDED]"
-                              : "text-[#8E8E8E] hover:text-[#EDEDED]"
-                          }`}
-                        >
-                          {opt === "Mobile" && <Smartphone className="w-3.5 h-3.5 stroke-[1.5]" />}
-                          {opt === "Desktop" && <Monitor className="w-3.5 h-3.5 stroke-[1.5]" />}
-                          <span>{opt}</span>
-                        </button>
-                      ))}
-                    </div>
-
+                  <div className="flex items-center gap-2.5 flex-wrap">
                     <select
                       aria-label="Sort community wallpapers"
                       value={sort}
                       onChange={(e) => setSort(e.target.value as CommunitySort)}
-                      className="h-9 px-3 rounded-lg bg-[#121212] border border-white/[0.08] text-xs font-medium text-[#EDEDED] focus:outline-none focus:border-white/[0.2] cursor-pointer"
+                      className="h-9 px-3.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-medium text-[#EDEDED] focus:outline-none focus:border-white/[0.2] cursor-pointer"
                     >
-                      <option value="newest">Newest</option>
-                      <option value="popular">Most liked</option>
-                      <option value="downloads">Most downloaded</option>
+                      <option value="newest" className="bg-[#121212]">Newest</option>
+                      <option value="popular" className="bg-[#121212]">Most liked</option>
+                      <option value="downloads" className="bg-[#121212]">Most downloaded</option>
                     </select>
 
                     <LayoutModePill layoutMode={layoutMode} onChange={handleLayoutChange} />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                   {categoryOptions.map((cat) => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => setCategory(cat)}
-                      className={`h-8 px-3 rounded-lg text-xs font-medium shrink-0 transition-colors border ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-all duration-200 active:scale-95 border ${
                         category === cat
-                          ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
-                          : "bg-transparent text-[#8E8E8E] border-white/[0.08] hover:text-[#EDEDED] hover:border-white/[0.16]"
+                          ? "bg-[#EDEDED] text-black border-transparent shadow-xs"
+                          : "bg-white/[0.04] text-[#8E8E8E] border-white/[0.08] hover:bg-white/[0.08] hover:text-[#EDEDED]"
                       }`}
                     >
                       {cat}
@@ -404,18 +401,18 @@ export default function CommunityClient() {
                 <button
                   type="button"
                   onClick={() => (tab === "gallery" ? loadGallery() : loadMine())}
-                  className="mt-4 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
+                  className="mt-4 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
                 >
                   Retry
                 </button>
               </div>
             ) : loading ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 mt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 mt-2">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div
                     key={i}
-                    className={`rounded-xl bg-[#121212] border border-white/[0.06] ${
-                      i % 2 === 0 ? "aspect-[9/16]" : "aspect-[3/4]"
+                    className={`rounded-2xl bg-white/[0.04] animate-pulse ${
+                      orientation === "Desktop" ? "aspect-[3/2]" : "aspect-[9/16]"
                     }`}
                   />
                 ))}
@@ -434,7 +431,7 @@ export default function CommunityClient() {
                 </p>
                 <Link
                   href="/community/submit"
-                  className="inline-flex items-center gap-2 mt-5 h-9 px-4 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
+                  className="inline-flex items-center gap-2 mt-5 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white transition-colors"
                 >
                   <Upload className="w-4 h-4 stroke-[1.5]" />
                   <span>Submit wallpaper</span>
@@ -449,65 +446,128 @@ export default function CommunityClient() {
               >
                 {visibleItems.map((item) => {
                   const statusMeta = STATUS_LABEL[item.status]
+                  const isPortrait =
+                    layoutMode === "masonry"
+                      ? item.orientation !== "Desktop"
+                      : orientation !== "Desktop"
                   return (
                     <article
                       key={item.id}
                       onClick={() => setSelected(item)}
-                      className={`group relative rounded-2xl overflow-hidden bg-[#121212] border border-white/[0.06] hover:border-white/[0.16] cursor-pointer transition-colors ${
+                      className={`group relative overflow-hidden rounded-2xl bg-white/5 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl hover:shadow-black/30 ${
                         layoutMode === "masonry"
                           ? "mb-4 sm:mb-6"
-                          : orientation === "Desktop"
-                            ? "aspect-[16/10]"
-                            : "aspect-[4/5]"
+                          : isPortrait
+                            ? "aspect-[9/16]"
+                            : "aspect-[3/2]"
                       }`}
+                      style={{ contain: "layout style paint" }}
                     >
                       <img
                         src={item.thumbUrl}
                         alt={item.title}
                         loading="lazy"
-                        className={`w-full block object-cover ${
+                        className={`w-full block object-cover transition-transform duration-300 group-hover:scale-[1.02] ${
                           layoutMode === "grid" ? "h-full" : "h-auto"
                         }`}
                       />
 
+                      {/* Gradient overlay matching main WallpaperCard */}
                       <div
-                        className={`inset-x-0 bottom-0 px-3 py-2.5 bg-[#0A0A0A]/90 border-t border-white/[0.06] flex items-center justify-between gap-2 transition-opacity ${
+                        className={`absolute inset-0 transition-opacity duration-300 pointer-events-none ${
                           tab === "mine"
-                            ? "absolute opacity-100"
-                            : "absolute opacity-0 group-hover:opacity-100"
+                            ? "opacity-90"
+                            : "opacity-0 group-hover:opacity-100"
+                        }`}
+                        style={{
+                          background:
+                            "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.5) 35%, rgba(0,0,0,0.15) 65%, rgba(0,0,0,0) 100%)",
+                        }}
+                      />
+
+                      {/* Top badges matching main WallpaperCard */}
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
+                        {tab === "mine" && statusMeta ? (
+                          <div className="bg-black/65 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-full text-[11px] font-medium shadow-sm">
+                            <span className={statusMeta.tone}>{statusMeta.label}</span>
+                          </div>
+                        ) : (
+                          <div className="bg-black/60 backdrop-blur-md text-white/90 border border-white/10 px-2.5 py-1 rounded-full text-xs font-mono font-medium shadow-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                            {item.width}×{item.height}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                        <div className="bg-white/10 text-white px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+                          {item.orientation}
+                        </div>
+                      </div>
+
+                      {/* Bottom overlay with title + circular action pills matching WallpaperCard */}
+                      <div
+                        className={`absolute inset-x-0 bottom-0 flex flex-col justify-end p-4 transition-opacity duration-300 ${
+                          tab === "mine"
+                            ? "opacity-100"
+                            : "opacity-0 group-hover:opacity-100"
                         }`}
                       >
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-[#EDEDED] truncate">{item.title}</p>
-                          <p className="text-[11px] text-[#8E8E8E] truncate">
-                            {tab === "mine" && statusMeta ? (
-                              <span className={statusMeta.tone}>{statusMeta.label}</span>
-                            ) : (
-                              item.author.name
-                            )}
+                        <div className="mb-2.5 min-w-0">
+                          <h3 className="text-sm font-medium text-white/95 truncate">
+                            {item.title}
+                          </h3>
+                          <p className="text-[11px] text-white/65 truncate">
+                            {item.author.name}
                           </p>
                         </div>
 
-                        {item.status === "approved" && (
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={(e) => handleToggleLike(item, e)}
-                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-mono tabular-nums border shrink-0 transition-colors ${
-                              item.likedByMe
-                                ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED]"
-                                : "bg-[#1A1A1A] text-[#EDEDED] border-white/[0.08] hover:border-white/[0.2]"
-                            }`}
-                            aria-label={item.likedByMe ? "Unlike" : "Like"}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void handleDownload(item)
+                            }}
+                            aria-label="Download wallpaper"
+                            className="p-2 rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm transition-all duration-200 hover:scale-105"
                           >
-                            <Heart
-                              className={`w-3.5 h-3.5 stroke-[1.5] ${
-                                item.likedByMe ? "fill-[#0A0A0A]" : ""
-                              }`}
-                            />
-                            <span>{item.likeCount}</span>
+                            <Download className="w-4 h-4" />
                           </button>
-                        )}
+
+                          {item.status === "approved" && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleLike(item, e)}
+                              aria-label={item.likedByMe ? "Unlike" : "Like"}
+                              className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full backdrop-blur-sm transition-all duration-200 hover:scale-105 text-xs font-mono tabular-nums ${
+                                item.likedByMe
+                                  ? "bg-black/65 text-rose-400"
+                                  : "bg-black/60 text-white hover:bg-black/80"
+                              }`}
+                            >
+                              <Heart
+                                className={`w-4 h-4 ${item.likedByMe ? "fill-rose-400" : ""}`}
+                              />
+                              <span>{item.likeCount}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setSelected(item)
+                            }}
+                            aria-label="Open preview"
+                            className="p-2 rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm transition-all duration-200 hover:scale-105"
+                          >
+                            <Expand className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
+
+                      {/* Subtle highlight border matching main WallpaperCard */}
+                      <div className="absolute inset-0 rounded-2xl border-2 border-transparent transition-all duration-300 group-hover:border-white/20 pointer-events-none" />
                     </article>
                   )
                 })}
@@ -522,21 +582,64 @@ export default function CommunityClient() {
         item={selected}
         isAdmin={isAdmin}
         hasPrevious={selectedIndex > 0}
-        hasNext={selectedIndex >= 0 && selectedIndex < visibleItems.length - 1}
+        hasNext={selectedIndex >= 0 && selectedIndex < activeModalItems.length - 1}
         onPrevious={() => {
-          if (selectedIndex > 0) setSelected(visibleItems[selectedIndex - 1])
+          if (selectedIndex > 0) setSelected(activeModalItems[selectedIndex - 1])
         }}
         onNext={() => {
-          if (selectedIndex >= 0 && selectedIndex < visibleItems.length - 1) {
-            setSelected(visibleItems[selectedIndex + 1])
+          if (selectedIndex >= 0 && selectedIndex < activeModalItems.length - 1) {
+            setSelected(activeModalItems[selectedIndex + 1])
           }
         }}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null)
+          setModalList(null)
+        }}
         onToggleLike={handleToggleLike}
         onDownload={handleDownload}
         onReport={handleSubmitReport}
         onDelete={handleDelete}
       />
+
+      {/* Persistent floating search trigger capsule (matches main SearchBar.tsx) */}
+      {isSignedIn && tab === "gallery" && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-full max-w-[90%] md:max-w-[88%] xl:max-w-[85%] px-4 md:px-6 lg:px-8 pointer-events-none z-40 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            onMouseEnter={() => { void preloadCommunitySearch() }}
+            onFocus={() => { void preloadCommunitySearch() }}
+            className="pointer-events-auto group relative bg-[#0A0A0A] rounded-full flex items-center justify-center shadow-xl border border-white/10 hover:border-white/25 hover:bg-[#141414] transition-all duration-200 active:scale-95 w-10 h-10 md:w-auto md:h-10 md:px-4"
+            aria-label="Search community wallpapers"
+          >
+            <div className="flex items-center gap-2.5 relative z-10">
+              <Search className="w-4 h-4 text-[#8E8E8E] group-hover:text-[#EDEDED] transition-colors" />
+              <span className="text-[#8E8E8E] group-hover:text-[#EDEDED] text-xs hidden md:inline font-normal transition-colors">
+                Search community
+              </span>
+              <kbd className="hidden md:flex items-center gap-0.5 bg-white/[0.04] border border-white/[0.08] px-1.5 py-0.5 rounded text-[10px] text-[#8E8E8E] ml-1 font-mono">
+                <span>{isMac ? "⌘" : "Ctrl"}</span>
+                <span>K</span>
+              </kbd>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {isSearchOpen && (
+        <CommunityInteractiveSearch
+          isOpen={isSearchOpen}
+          initialItems={items}
+          onClose={() => setIsSearchOpen(false)}
+          onSelect={(item, list) => {
+            setIsSearchOpen(false)
+            setModalList(list)
+            setSelected(item)
+          }}
+          onToggleLike={handleToggleLike}
+          onDownload={handleDownload}
+        />
+      )}
 
       <Footer />
       <BackToTop />

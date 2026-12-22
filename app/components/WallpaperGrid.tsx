@@ -1097,7 +1097,7 @@ export default function WallpaperGrid({
       {favoriteIds && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8 w-full">
           {/* Left: Platform segmented switch */}
-          <div className="inline-flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.08] self-start sm:self-auto">
+          <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-white/[0.04] border border-white/[0.08] self-start sm:self-auto">
             {(["all", "desktop", "mobile"] as const).map((tab) => {
               const isActive = filter === tab;
               return (
@@ -1105,7 +1105,7 @@ export default function WallpaperGrid({
                   key={tab}
                   type="button"
                   onClick={() => handleFilterChange(tab)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize ${isActive
+                  className={`px-3.5 py-1 rounded-full text-xs font-medium transition-all capitalize ${isActive
                     ? "bg-[#EDEDED] text-black shadow-xs font-medium"
                     : "text-[#8E8E8E] hover:text-[#EDEDED]"
                     }`}
@@ -1122,7 +1122,7 @@ export default function WallpaperGrid({
               <button
                 type="button"
                 onClick={onShareFavorites}
-                className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/20 text-[#EDEDED] text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/20 text-[#EDEDED] text-xs font-medium transition-colors inline-flex items-center gap-1.5"
                 title="Share your collection"
               >
                 <Share2 className="w-3.5 h-3.5 text-white/70" />
@@ -1134,7 +1134,7 @@ export default function WallpaperGrid({
               type="button"
               disabled={isDownloading || displayedWallpapers.length === 0}
               onClick={handleDownloadAllFavorites}
-              className="h-8 px-3.5 rounded-lg bg-[#EDEDED] hover:bg-white text-black text-xs font-medium transition-colors inline-flex items-center gap-1.5 disabled:opacity-40"
+              className="h-9 px-4 rounded-full bg-[#EDEDED] hover:bg-white text-black text-xs font-medium transition-colors inline-flex items-center gap-1.5 disabled:opacity-40"
               title="Download all filtered favorites"
             >
               <Download className="w-3.5 h-3.5 text-black" />
@@ -1144,7 +1144,7 @@ export default function WallpaperGrid({
             <button
               type="button"
               onClick={handleClearAllFavorites}
-              className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-red-500/10 border border-white/[0.08] hover:border-red-500/20 text-[#8E8E8E] hover:text-red-400 text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+              className="h-9 px-4 rounded-full bg-white/[0.04] hover:bg-red-500/10 border border-white/[0.08] hover:border-red-500/20 text-[#8E8E8E] hover:text-red-400 text-xs font-medium transition-colors inline-flex items-center gap-1.5"
               title="Remove all favorites"
             >
               <Trash2 className="w-3.5 h-3.5" />

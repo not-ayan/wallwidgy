@@ -5,7 +5,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Download,
   ExternalLink,
   Flag,
@@ -183,7 +182,7 @@ export default function CommunityWallpaperModal({
             onClose()
           }}
           aria-label="Close preview"
-          className="hidden lg:flex w-8 h-8 rounded-lg bg-[#1A1A1A] border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] items-center justify-center shrink-0 transition-colors"
+          className="hidden lg:flex w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.1] items-center justify-center shrink-0 transition-colors"
         >
           <X className="w-4 h-4 stroke-[1.5]" />
         </button>
@@ -229,7 +228,7 @@ export default function CommunityWallpaperModal({
         <button
           type="button"
           onClick={() => onDownload(item)}
-          className="flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors"
+          className="flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium transition-colors active:scale-95"
         >
           <Download className="w-4 h-4 stroke-[1.5]" />
           <span>Download</span>
@@ -239,15 +238,15 @@ export default function CommunityWallpaperModal({
           <button
             type="button"
             onClick={() => onToggleLike(item)}
-            className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg border text-xs font-mono tabular-nums transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full border text-xs font-mono tabular-nums transition-colors ${
               item.likedByMe
-                ? "bg-[#222224] border-white/[0.2] text-[#EDEDED]"
-                : "bg-[#181818] border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED]"
+                ? "bg-rose-500/15 border-rose-400/25 text-rose-400"
+                : "bg-white/[0.04] border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08]"
             }`}
           >
             <Heart
               className={`w-4 h-4 stroke-[1.5] ${
-                item.likedByMe ? "fill-[#EDEDED] text-[#EDEDED]" : ""
+                item.likedByMe ? "fill-rose-400 text-rose-400" : ""
               }`}
             />
             <span>{item.likeCount}</span>
@@ -255,30 +254,32 @@ export default function CommunityWallpaperModal({
         )}
       </div>
 
-      {/* Palette Swatches */}
+      {/* Connected Palette Swatch Strip (matches Android detail screens) */}
       {item.primaryColors.length > 0 && (
         <div className="pt-4 border-t border-white/[0.06]">
           <p className="text-xs text-[#8E8E8E] mb-2.5">
             Palette{item.colorPalette ? ` · ${item.colorPalette}` : ""}
           </p>
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="rounded-xl overflow-hidden border border-white/[0.08] bg-[#181818] flex gap-[2px]">
             {item.primaryColors.map((hex) => (
               <button
                 key={hex}
                 type="button"
                 onClick={() => handleCopyHex(hex)}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#181818] border border-white/[0.08] hover:border-white/[0.2] text-[11px] font-mono text-[#EDEDED] transition-colors"
+                title={`Copy ${hex}`}
+                className="flex-1 min-w-0 group flex flex-col focus:outline-none hover:brightness-110 transition-all"
               >
                 <span
-                  className="w-2.5 h-2.5 rounded-sm border border-white/15"
+                  className="block w-full h-9"
                   style={{ backgroundColor: hex }}
                 />
-                <span>{hex}</span>
-                {copiedHex === hex ? (
-                  <Check className="w-3 h-3 text-[#78C496]" />
-                ) : (
-                  <Copy className="w-3 h-3 text-[#5E5E64]" />
-                )}
+                <span className="flex items-center justify-center gap-1 py-1.5 px-1 bg-[#141416] text-[10px] font-mono tabular-nums text-[#8E8E8E] group-hover:text-[#EDEDED] transition-colors truncate">
+                  {copiedHex === hex ? (
+                    <Check className="w-3 h-3 text-[#78C496] shrink-0" />
+                  ) : (
+                    <span className="truncate">{hex.toUpperCase()}</span>
+                  )}
+                </span>
               </button>
             ))}
           </div>
@@ -332,7 +333,7 @@ export default function CommunityWallpaperModal({
               {item.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="text-[11px] px-2 py-0.5 rounded-md bg-[#181818] border border-white/[0.06] text-[#8E8E8E]"
+                  className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-[#8E8E8E]"
                 >
                   {tag}
                 </span>
@@ -407,7 +408,7 @@ export default function CommunityWallpaperModal({
             <button
               type="button"
               onClick={() => setShowReport(false)}
-              className="h-7 px-2.5 rounded-lg text-xs text-[#8E8E8E] hover:text-[#EDEDED]"
+              className="h-7 px-3 rounded-full text-xs text-[#8E8E8E] hover:text-[#EDEDED]"
             >
               Cancel
             </button>
@@ -415,7 +416,7 @@ export default function CommunityWallpaperModal({
               type="button"
               disabled={busyAction}
               onClick={handleSendReport}
-              className="h-7 px-3 rounded-lg bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white disabled:opacity-50"
+              className="h-7 px-3.5 rounded-full bg-[#EDEDED] text-[#0A0A0A] text-xs font-medium hover:bg-white disabled:opacity-50"
             >
               Send report
             </button>
@@ -472,7 +473,7 @@ export default function CommunityWallpaperModal({
           <button
             type="button"
             onClick={onClose}
-            className="pointer-events-auto inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#121212]/90 border border-white/[0.08] text-xs font-medium text-[#EDEDED] hover:bg-[#1A1A1A] transition-colors"
+            className="pointer-events-auto inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#0D0D0D]/90 border border-white/10 text-xs font-medium text-[#EDEDED] hover:bg-black/95 transition-colors"
           >
             <ChevronLeft className="w-4 h-4 stroke-[1.5]" />
             <span>Gallery</span>
@@ -480,7 +481,7 @@ export default function CommunityWallpaperModal({
 
           <div className="flex items-center gap-2 pointer-events-auto">
             {!hdReady && (
-              <span className="h-8 px-2.5 rounded-lg bg-[#121212]/90 border border-white/[0.08] text-[11px] font-mono text-[#8E8E8E] inline-flex items-center gap-1.5">
+              <span className="h-8 px-3 rounded-full bg-[#0D0D0D]/90 border border-white/10 text-[11px] font-mono text-[#8E8E8E] inline-flex items-center gap-1.5">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 <span>HD</span>
               </span>
@@ -492,7 +493,7 @@ export default function CommunityWallpaperModal({
               onClick={() => setIsRailHidden((prev) => !prev)}
               aria-label={isRailHidden ? "Show details panel" : "Hide details panel"}
               title={isRailHidden ? "Show details" : "Full-width view"}
-              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#121212]/90 border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-[#1A1A1A] transition-colors"
+              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#0D0D0D]/90 border border-white/10 text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-black/95 transition-colors"
             >
               {isRailHidden ? (
                 <Minimize2 className="w-4 h-4 stroke-[1.5]" />
@@ -505,7 +506,7 @@ export default function CommunityWallpaperModal({
             <button
               type="button"
               onClick={() => setMobileSheetOpen(true)}
-              className="lg:hidden inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#121212]/90 border border-white/[0.08] text-xs font-medium text-[#EDEDED]"
+              className="lg:hidden inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#0D0D0D]/90 border border-white/10 text-xs font-medium text-[#EDEDED]"
             >
               <Info className="w-4 h-4 stroke-[1.5]" />
               <span>Details</span>
@@ -519,9 +520,9 @@ export default function CommunityWallpaperModal({
             type="button"
             onClick={onPrevious}
             aria-label="Previous wallpaper"
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-lg bg-[#121212]/90 border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-[#1A1A1A] flex items-center justify-center transition-colors"
+            className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#0D0D0D]/85 border border-white/10 text-white/80 hover:text-white hover:border-white/25 hover:bg-white/[0.08] flex items-center justify-center transition-colors shadow-2xl"
           >
-            <ChevronLeft className="w-4 h-4 stroke-[1.5]" />
+            <ChevronLeft className="w-5 h-5 stroke-[1.5]" />
           </button>
         )}
         {hasNext && onNext && (
@@ -529,9 +530,9 @@ export default function CommunityWallpaperModal({
             type="button"
             onClick={onNext}
             aria-label="Next wallpaper"
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-lg bg-[#121212]/90 border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-[#1A1A1A] flex items-center justify-center transition-colors"
+            className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#0D0D0D]/85 border border-white/10 text-white/80 hover:text-white hover:border-white/25 hover:bg-white/[0.08] flex items-center justify-center transition-colors shadow-2xl"
           >
-            <ChevronRight className="w-4 h-4 stroke-[1.5]" />
+            <ChevronRight className="w-5 h-5 stroke-[1.5]" />
           </button>
         )}
 
@@ -591,64 +592,64 @@ export default function CommunityWallpaperModal({
         </div>
 
         {/* Bottom Stage Zoom Bar (plus Download on Mobile / Full-width mode) */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#121212]/95 border border-white/[0.08]">
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            disabled={zoom <= 1}
-            aria-label="Zoom out"
-            className="w-7 h-7 rounded-md hover:bg-white/[0.06] text-[#8E8E8E] hover:text-[#EDEDED] disabled:opacity-35 flex items-center justify-center"
-          >
-            <Minus className="w-3.5 h-3.5 stroke-[1.5]" />
-          </button>
-          <button
-            type="button"
-            onClick={resetZoom}
-            title="Reset zoom"
-            className="text-[11px] font-mono tabular-nums text-[#8E8E8E] hover:text-[#EDEDED] min-w-[38px] text-center"
-          >
-            {zoom.toFixed(1)}×
-          </button>
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            disabled={zoom >= 3}
-            aria-label="Zoom in"
-            className="w-7 h-7 rounded-md hover:bg-white/[0.06] text-[#8E8E8E] hover:text-[#EDEDED] disabled:opacity-35 flex items-center justify-center"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[1.5]" />
-          </button>
+        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 p-1.5 rounded-full bg-[#0D0D0D]/90 border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.6)]">
+          <div className="flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-white/[0.04]">
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              disabled={zoom <= 1}
+              aria-label="Zoom out"
+              className="w-7 h-7 rounded-full hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 flex items-center justify-center transition-colors"
+            >
+              <Minus className="w-3.5 h-3.5 stroke-[1.5]" />
+            </button>
+            <button
+              type="button"
+              onClick={resetZoom}
+              title="Reset zoom"
+              className="text-xs font-mono tabular-nums text-white/80 hover:text-white min-w-[40px] text-center"
+            >
+              {zoom.toFixed(1)}×
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={zoom >= 3}
+              aria-label="Zoom in"
+              className="w-7 h-7 rounded-full hover:bg-white/10 text-white/60 hover:text-white disabled:opacity-30 flex items-center justify-center transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[1.5]" />
+            </button>
+          </div>
 
-          {(isRailHidden || true) && (
-            <div className={`${isRailHidden ? "flex" : "flex lg:hidden"} items-center gap-1.5 pl-1.5 ml-1 border-l border-white/[0.08]`}>
-              {item.status === "approved" && (
-                <button
-                  type="button"
-                  onClick={() => onToggleLike(item)}
-                  className={`h-7 px-2.5 rounded-md border text-[11px] font-mono tabular-nums inline-flex items-center gap-1 transition-colors ${
-                    item.likedByMe
-                      ? "bg-[#222224] border-white/[0.2] text-[#EDEDED]"
-                      : "bg-[#181818] border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED]"
-                  }`}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 stroke-[1.5] ${
-                      item.likedByMe ? "fill-[#EDEDED] text-[#EDEDED]" : ""
-                    }`}
-                  />
-                  <span>{item.likeCount}</span>
-                </button>
-              )}
+          <div className={`${isRailHidden ? "flex" : "flex lg:hidden"} items-center gap-1.5 pl-1.5 border-l border-white/10`}>
+            {item.status === "approved" && (
               <button
                 type="button"
-                onClick={() => onDownload(item)}
-                className="h-7 px-3 rounded-md bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                onClick={() => onToggleLike(item)}
+                className={`h-8 px-3 rounded-full text-xs font-mono tabular-nums inline-flex items-center gap-1.5 transition-colors ${
+                  item.likedByMe
+                    ? "bg-rose-500/15 text-rose-400"
+                    : "text-white/75 hover:text-white hover:bg-white/[0.08]"
+                }`}
               >
-                <Download className="w-3.5 h-3.5 stroke-[1.5]" />
-                <span>Download</span>
+                <Heart
+                  className={`w-3.5 h-3.5 stroke-[1.5] ${
+                    item.likedByMe ? "fill-rose-400 text-rose-400" : ""
+                  }`}
+                />
+                <span>{item.likeCount}</span>
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => onDownload(item)}
+              className="h-8 px-4 rounded-full bg-[#EDEDED] text-black hover:bg-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors active:scale-95"
+            >
+              <Download className="w-3.5 h-3.5 stroke-[1.5]" />
+              <span>Download</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -675,7 +676,7 @@ export default function CommunityWallpaperModal({
                 type="button"
                 onClick={() => setMobileSheetOpen(false)}
                 aria-label="Close details"
-                className="w-8 h-8 rounded-lg bg-[#1A1A1A] border border-white/[0.08] text-[#8E8E8E] flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] flex items-center justify-center"
               >
                 <X className="w-4 h-4 stroke-[1.5]" />
               </button>

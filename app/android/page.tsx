@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, type ReactNode } from "react"
-import { Download, ChevronDown, ExternalLink, Github, Share2 } from "lucide-react"
+import { Download, ChevronDown, ExternalLink, Github } from "lucide-react"
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import ScreenshotGallery from "./ScreenshotGallery"
 import { fetchAndroidDownloads, formatDownloads } from "@/lib/android-downloads"
@@ -65,40 +65,6 @@ const FALLBACK_RELEASE: GithubRelease = {
 }
 
 const REPOSITORY = "https://github.com/not-ayan/Wallwidgy_Android"
-
-function ShareButton() {
-  const [feedback, setFeedback] = useState("")
-  useEffect(() => {
-    if (!feedback) return
-    const timer = setTimeout(() => setFeedback(""), 2500)
-    return () => clearTimeout(timer)
-  }, [feedback])
-
-  async function share() {
-    const url = "https://wallwidgy.app/android"
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: "WallWidgy for Android", url })
-        return
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") return
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url)
-      setFeedback("Link copied")
-    } catch {
-      window.prompt("Copy the app link", url)
-    }
-  }
-
-  return (
-    <button type="button" onClick={share} aria-label="Share" title="Share" className="relative flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-medium text-[#97ED8C] hover:brightness-110">
-      <Share2 size={18} /><span className="hidden sm:inline">Share</span>
-      <span role="status" className="absolute bottom-full whitespace-nowrap rounded-lg bg-[#222] px-3 py-2 text-xs text-white empty:hidden">{feedback}</span>
-    </button>
-  )
-}
 
 function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -326,8 +292,8 @@ export default function AndroidPage() {
             ))}
           </dl>
 
-          <div id="downloads" className="col-span-2 flex scroll-mt-24 items-center gap-1 min-[370px]:gap-3 sm:gap-4 md:col-span-1 lg:gap-6">
-            <div className="flex h-12 flex-1 items-stretch rounded-full bg-[#97ED8C] text-sm font-semibold text-[#0b200e] sm:flex-none">
+          <div id="downloads" className="col-span-2 flex flex-col scroll-mt-24 gap-3 min-[400px]:flex-row sm:gap-4 md:col-span-1">
+            <div className="flex h-12 min-[400px]:flex-1 items-stretch rounded-full bg-[#97ED8C] text-sm font-semibold text-[#0b200e] sm:flex-none">
               <a
                 href={primary.browser_download_url}
                 title={`Download ${parseApkArch(primary.name).arch} · ${formatSize(primary.size)}`}
@@ -357,9 +323,11 @@ export default function AndroidPage() {
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
             </div>
-            <ShareButton />
-            <a href={REPOSITORY} aria-label="GitHub" title="GitHub" className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full text-sm font-medium text-[#ccc] hover:text-white">
-              <Github size={19} /><span className="hidden sm:inline">GitHub</span>
+            <a
+              href={REPOSITORY}
+              className="flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/20 px-4 text-sm font-medium transition-colors hover:border-white/40 hover:bg-white/5 sm:px-5"
+            >
+              <Github size={18} aria-hidden="true" /> GitHub repo
             </a>
           </div>
         </section>

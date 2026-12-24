@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useCallback, useState, useEffect, useRef } from "react"
 import { Bell, X, Info, Sparkles, AlertTriangle, Megaphone, CheckCheck, ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { createPortal } from "react-dom"
@@ -61,7 +61,9 @@ function getRelativeTime(timestamp: string): string {
   }
 }
 
-export default function NotificationCenter() {
+export default function NotificationCenter({ children }: {
+  children: (open: () => void, unreadCount: number) => React.ReactNode
+}) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [readIds, setReadIds] = useState<string[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -70,14 +72,12 @@ export default function NotificationCenter() {
   const [mounted, setMounted] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const autoReadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Track client-side mount state & cleanup timers on unmount
   useEffect(() => {
     setMounted(true)
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
-      if (autoReadTimerRef.current) clearTimeout(autoReadTimerRef.current)
     }
   }, [])
 
@@ -162,12 +162,9 @@ export default function NotificationCenter() {
 
   // 3. Close popover on click outside (only attach document listener when open)
   useEffect(() => {
-    if (!isOpen) {
-      if (autoReadTimerRef.current) {
-        clearTimeout(autoReadTimerRef.current)
-        autoReadTimerRef.current = null
-      }
-      return
+    if (!isOpen) return
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false)
     }
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -175,7 +172,11 @@ export default function NotificationCenter() {
       }
     }
     document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
+    document.addEventListener("keydown", handleEscape)
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside)
+      document.removeEventListener("keydown", handleEscape)
+    }
   }, [isOpen])
 
   // Count of unread notifications
@@ -192,18 +193,21 @@ export default function NotificationCenter() {
   }
 
   // Mark all notifications as read
-  const markAllAsRead = () => {
+  const markAllAsRead = useCallback(() => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current)
       toastTimerRef.current = null
     }
-    setNotifications((currentNotifications) => {
-      const allIds = currentNotifications.map((n) => n.id)
-      setReadIds(allIds)
-      writeStoredIds(STORAGE_KEY, allIds)
-      return currentNotifications
-    })
-  }
+    const allIds = notifications.map((n) => n.id)
+    setReadIds(allIds)
+    writeStoredIds(STORAGE_KEY, allIds)
+  }, [notifications])
+
+  useEffect(() => {
+    if (!isOpen || !unreadCount) return
+    const timer = setTimeout(markAllAsRead, 1000)
+    return () => clearTimeout(timer)
+  }, [isOpen, unreadCount, markAllAsRead])
 
   // Dismiss on-screen toast
   const dismissToast = (id: string) => {
@@ -230,34 +234,8 @@ export default function NotificationCenter() {
   }
 
   return (
-    <div className="relative inline-block" ref={containerRef}>
-      {/* Bell Button */}
-      <button
-        onClick={() => {
-          const nextOpen = !isOpen
-          setIsOpen(nextOpen)
-          if (autoReadTimerRef.current) {
-            clearTimeout(autoReadTimerRef.current)
-            autoReadTimerRef.current = null
-          }
-          if (nextOpen && unreadCount > 0) {
-            autoReadTimerRef.current = setTimeout(() => {
-              autoReadTimerRef.current = null
-              markAllAsRead()
-            }, 1000)
-          }
-        }}
-        className={`p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative ${
-          isOpen ? "text-white bg-white/[0.06]" : ""
-        }`}
-        aria-label="Notifications"
-        title="Notifications"
-      >
-        <Bell className="w-4 h-4" />
-        {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-white rounded-full ring-2 ring-[#0A0A0A]" />
-        )}
-      </button>
+    <div className="relative flex empty:hidden" ref={containerRef}>
+      {children(() => setIsOpen(true), unreadCount)}
 
       {/* Dropdown Popover */}
       {isOpen && (
@@ -281,6 +259,9 @@ export default function NotificationCenter() {
                 <span>Mark all read</span>
               </button>
             )}
+            <button aria-label="Close notifications" onClick={() => setIsOpen(false)} className="p-1 text-white/60 hover:text-white">
+              <X size={16} />
+            </button>
           </div>
 
           {/* Popover Content */}

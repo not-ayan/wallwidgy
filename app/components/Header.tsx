@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Heart, Info, ArrowLeft, User, Smartphone, Users } from "lucide-react"
+import { Bell, Heart, Info, ArrowLeft, User, Smartphone, Users } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { shouldDisableBlurEffects } from "@/lib/utils"
 import NotificationCenter from "./NotificationCenter"
@@ -38,24 +38,37 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
   }, [])
 
   useEffect(() => {
-    try {
-      if (pathname === "/news") {
-        window.localStorage.setItem(NEWS_DOT_SEEN_KEY, "1")
+    if (pathname === "/news" || pathname === "/news/") {
+      markNewsDotSeen()
+      return
+    }
+
+    const syncSeen = () => {
+      try {
+        setHasSeenNewsDot(window.localStorage.getItem(NEWS_DOT_SEEN_KEY) === "1")
+      } catch {
+        // Avoid repeatedly advertising the same note when storage is blocked.
         setHasSeenNewsDot(true)
-        return
       }
-      setHasSeenNewsDot(window.localStorage.getItem(NEWS_DOT_SEEN_KEY) === "1")
-    } catch {
-      setHasSeenNewsDot(false)
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === NEWS_DOT_SEEN_KEY) syncSeen()
+    }
+    syncSeen()
+    window.addEventListener("storage", onStorage)
+    window.addEventListener("pageshow", syncSeen)
+    return () => {
+      window.removeEventListener("storage", onStorage)
+      window.removeEventListener("pageshow", syncSeen)
     }
   }, [pathname])
 
-  const markNewsDotSeen = () => {
+  function markNewsDotSeen() {
     setHasSeenNewsDot(true)
     try {
       window.localStorage.setItem(NEWS_DOT_SEEN_KEY, "1")
     } catch {
-      // Ignore storage failures in restricted browsing modes
+      // The current view still reflects the visit.
     }
   }
 
@@ -170,9 +183,11 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
               aria-label="WallWidgy Home"
             >
               <img
-                src="/logo.svg"
+                src="/logo.svg?v=2"
                 alt="WallWidgy"
-                className="h-[18px] sm:h-5 block"
+                width={600}
+                height={417}
+                className="block h-5 w-auto sm:h-6"
               />
             </Link>
           </div>
@@ -229,7 +244,6 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
                   />
                 )}
               </Link>
-              <NotificationCenter />
             </div>
 
             {/* User Auth: Sign In or UserButton */}
@@ -249,29 +263,38 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
               </SignInButton>
             </SignedOut>
 
-            <SignedIn>
-              <UserButton
-                appearance={{
-                  elements: {
-                    avatarBox:
-                      "w-7 h-7 rounded-full ring-1 ring-white/10 hover:ring-white/30 transition-all",
-                    userButtonPopoverActionButton__manageAccount: "hidden",
-                    userButtonPopoverRootBox: "max-w-[calc(100vw-1.5rem)]",
-                    userButtonPopoverCard:
-                      "w-[280px] max-w-[calc(100vw-1.5rem)] bg-[#121212] border border-white/[0.08] shadow-2xl shadow-black/80",
-                    userButtonPopoverFooter: "border-white/[0.06]",
-                  },
-                }}
-              >
-                <UserButton.MenuItems>
-                  <UserButton.Link
-                    label="Profile"
-                    href="/profile"
-                    labelIcon={<User className="w-4 h-4 text-white" />}
-                  />
-                </UserButton.MenuItems>
-              </UserButton>
-            </SignedIn>
+            <NotificationCenter>
+              {(openNotifications, unreadCount) => (
+                <SignedIn>
+                  <UserButton
+                    appearance={{
+                      elements: {
+                        avatarBox:
+                          "w-7 h-7 rounded-full ring-1 ring-white/10 hover:ring-white/30 transition-all",
+                        userButtonPopoverActionButton__manageAccount: "hidden",
+                        userButtonPopoverRootBox: "max-w-[calc(100vw-1.5rem)]",
+                        userButtonPopoverCard:
+                          "w-[280px] max-w-[calc(100vw-1.5rem)] bg-[#121212] border border-white/[0.08] shadow-2xl shadow-black/80",
+                        userButtonPopoverFooter: "border-white/[0.06]",
+                      },
+                    }}
+                  >
+                    <UserButton.MenuItems>
+                      <UserButton.Link
+                        label="Profile"
+                        href="/profile"
+                        labelIcon={<User className="w-4 h-4 text-white" />}
+                      />
+                      <UserButton.Action
+                        label={unreadCount ? `Notifications (${unreadCount})` : "Notifications"}
+                        labelIcon={<Bell className="w-4 h-4 text-white" />}
+                        onClick={openNotifications}
+                      />
+                    </UserButton.MenuItems>
+                  </UserButton>
+                </SignedIn>
+              )}
+            </NotificationCenter>
           </div>
         </nav>
       </header>

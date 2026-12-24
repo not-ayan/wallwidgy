@@ -1,9 +1,9 @@
 // WallWidgy Desktop & Mobile PWA Service Worker
-const CACHE_NAME = 'wallwidgy-shell-v3';
+const CACHE_NAME = 'wallwidgy-shell-v4';
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json',
-  '/logo.svg',
+  '/logo.svg?v=2',
   '/app-icon-192.png',
   '/app-icon-512.png',
 ];

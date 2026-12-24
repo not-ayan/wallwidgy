@@ -41,9 +41,9 @@ export const metadata: Metadata = {
     title: "WallWidgy",
   },
   icons: {
-    icon: "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Frame%209-FXJqPudT39uGWT8Y4IRaSKavP2D0Fj.png",
-    shortcut: "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Frame%209-FXJqPudT39uGWT8Y4IRaSKavP2D0Fj.png",
-    apple: "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Frame%209-FXJqPudT39uGWT8Y4IRaSKavP2D0Fj.png",
+    icon: "/logo.svg",
+    shortcut: "/app-icon-192.png",
+    apple: "/app-icon-192.png",
   },
   manifest: "/manifest.json",
   metadataBase: new URL('https://wallwidgy.app')
@@ -116,7 +116,6 @@ export default function RootLayout({
           <link rel="dns-prefetch" href="https://gcore.jsdelivr.net" />
           <link rel="preconnect" href="https://raw.githubusercontent.com" crossOrigin="anonymous" />
           <link rel="dns-prefetch" href="https://gist.githubusercontent.com" />
-          <link rel="dns-prefetch" href="https://hebbkx1anhila5yf.public.blob.vercel-storage.com" />
         </head>
         <body className="bg-[#0A0A0A] text-white antialiased font-sans" suppressHydrationWarning>
           <Script

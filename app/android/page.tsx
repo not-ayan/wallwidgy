@@ -1,7 +1,10 @@
 'use client'
 
 import { useState, useEffect, type ReactNode } from "react"
-import { Download, ChevronLeft, ChevronRight, ExternalLink, Calendar, Sparkles } from "lucide-react"
+import { Download, ChevronDown, ExternalLink, Github, Share2 } from "lucide-react"
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
+import ScreenshotGallery from "./ScreenshotGallery"
+import { fetchAndroidDownloads, formatDownloads } from "@/lib/android-downloads"
 import Header from "../components/Header"
 import Footer from "../components/Footer"
 import BackToTop from "../components/BackToTop"
@@ -13,7 +16,6 @@ interface ReleaseAsset {
   name: string
   browser_download_url: string
   size: number
-  download_count: number
 }
 
 interface GithubRelease {
@@ -34,20 +36,17 @@ const FALLBACK_RELEASE: GithubRelease = {
     {
       name: "Wallwidgy-v2.0-arm64-v8a-release.apk",
       browser_download_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/download/v2.0/Wallwidgy-v2.0-arm64-v8a-release.apk",
-      size: 13930130,
-      download_count: 0
+      size: 13930130
     },
     {
       name: "Wallwidgy-v2.0-armeabi-v7a-release.apk",
       browser_download_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/download/v2.0/Wallwidgy-v2.0-armeabi-v7a-release.apk",
-      size: 10801502,
-      download_count: 0
+      size: 10801502
     },
     {
       name: "Wallwidgy-v2.0-all-universal-release.apk",
       browser_download_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/download/v2.0/Wallwidgy-v2.0-all-universal-release.apk",
-      size: 49394331,
-      download_count: 0
+      size: 49394331
     }
   ],
   body: [
@@ -65,18 +64,41 @@ const FALLBACK_RELEASE: GithubRelease = {
   ].join("\n")
 }
 
-const SCREENSHOTS = [
-  { url: "/android/v2-home.jpg", label: "Home gallery" },
-  { url: "/android/v2-details.jpg", label: "Wallpaper details & palette" },
-  { url: "/android/v2-community.jpg", label: "Community gallery" },
-  { url: "/android/v2-autorotate.jpg", label: "Auto rotate & backup" },
-  { url: "/android/v2-icons.jpg", label: "App icon switcher (OG · Winter · Neo)" },
-  { url: "/android/v2-search.jpg", label: "Interactive search" },
-  { url: "/android/v2-tags.jpg", label: "Active tag filter & back navigation" },
-  { url: "/android/v2-profile.jpg", label: "Profile & synced setups" },
-  { url: "/android/v2-favorites.jpg", label: "Saved favorites" },
-  { url: "/android/v2-updater.jpg", label: "In-app updater" }
-]
+const REPOSITORY = "https://github.com/not-ayan/Wallwidgy_Android"
+
+function ShareButton() {
+  const [feedback, setFeedback] = useState("")
+  useEffect(() => {
+    if (!feedback) return
+    const timer = setTimeout(() => setFeedback(""), 2500)
+    return () => clearTimeout(timer)
+  }, [feedback])
+
+  async function share() {
+    const url = "https://wallwidgy.app/android"
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "WallWidgy for Android", url })
+        return
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      setFeedback("Link copied")
+    } catch {
+      window.prompt("Copy the app link", url)
+    }
+  }
+
+  return (
+    <button type="button" onClick={share} aria-label="Share" title="Share" className="relative flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-medium text-[#97ED8C] hover:brightness-110">
+      <Share2 size={18} /><span className="hidden sm:inline">Share</span>
+      <span role="status" className="absolute bottom-full whitespace-nowrap rounded-lg bg-[#222] px-3 py-2 text-xs text-white empty:hidden">{feedback}</span>
+    </button>
+  )
+}
 
 function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -87,7 +109,8 @@ function formatDate(iso: string): string {
     return new Date(iso).toLocaleDateString("en-US", {
       year: "numeric",
       month: "short",
-      day: "numeric"
+      day: "numeric",
+      timeZone: "UTC"
     })
   } catch {
     return iso
@@ -99,29 +122,25 @@ function parseApkArch(fileName: string) {
   if (nameLower.includes("arm64-v8a")) {
     return {
       arch: "ARM64-v8a",
-      desc: "Modern 64-bit devices (recommended for most phones & tablets)",
-      recommend: true,
+      desc: "Most Android phones and tablets",
       order: 0
     }
   } else if (nameLower.includes("armeabi-v7a")) {
     return {
       arch: "ARMEABI-v7a",
       desc: "Older 32-bit Android devices",
-      recommend: false,
       order: 1
     }
   } else if (nameLower.includes("universal") || nameLower.includes("all-universal")) {
     return {
-      arch: "Universal Package",
-      desc: "Compatible with all chipsets",
-      recommend: false,
+      arch: "Universal",
+      desc: "Choose this if you’re unsure",
       order: 2
     }
   }
   return {
     arch: "Standard Build",
     desc: "Default Android archive",
-    recommend: false,
     order: 3
   }
 }
@@ -163,7 +182,7 @@ function ReleaseNotesBody({ markdown }: { markdown: string }) {
       <ul key={`ul-${keyPrefix}`} className="space-y-2.5 my-3">
         {bullets.map((b, idx) => (
           <li key={idx} className="flex items-start gap-2.5 text-sm text-[#A6A6A6] leading-relaxed">
-            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#B2FE78] shrink-0" aria-hidden="true" />
+            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#97ED8C] shrink-0" aria-hidden="true" />
             <span>{renderInlineMarkdown(b)}</span>
           </li>
         ))}
@@ -185,7 +204,7 @@ function ReleaseNotesBody({ markdown }: { markdown: string }) {
     flushBullets(idx)
     if (line.startsWith("### ")) {
       blocks.push(
-        <h3 key={`h3-${idx}`} className="text-xs font-mono uppercase tracking-wider text-[#7A7A7A] mt-4 mb-2">
+        <h3 key={`h3-${idx}`} className="text-base font-medium tracking-tight text-[#EDEDED] mt-4 mb-2">
           {line.slice(4).trim()}
         </h3>
       )
@@ -213,7 +232,15 @@ function ReleaseNotesBody({ markdown }: { markdown: string }) {
 export default function AndroidPage() {
   const [release, setRelease] = useState<GithubRelease>(FALLBACK_RELEASE)
   const [loading, setLoading] = useState(true)
-  const [currentScreen, setCurrentScreen] = useState(0)
+  const [downloads, setDownloads] = useState<number | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchAndroidDownloads(controller.signal).then(setDownloads).catch(() => {
+      // Omit the statistic when a complete release history isn't available.
+    })
+    return () => controller.abort()
+  }, [])
 
   const markReleaseSeen = (tag: string) => {
     if (!tag) return
@@ -257,301 +284,125 @@ export default function AndroidPage() {
     fetchRelease()
   }, [])
 
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    const nextIdx = (currentScreen + 1) % SCREENSHOTS.length
-    const preloadImg = new window.Image()
-    preloadImg.src = SCREENSHOTS[nextIdx].url
-    return () => {
-      preloadImg.src = ""
-    }
-  }, [currentScreen])
-
-  const sortedAssets = [...release.assets].sort(
+  const builds = [...release.assets].sort(
     (a, b) => parseApkArch(a.name).order - parseApkArch(b.name).order
   )
-  const totalDownloads = release.assets.reduce((acc, a) => acc + (a.download_count || 0), 0)
-
-  const nextScreenshot = () => {
-    setCurrentScreen((prev) => (prev + 1) % SCREENSHOTS.length)
-  }
-
-  const prevScreenshot = () => {
-    setCurrentScreen((prev) => (prev - 1 + SCREENSHOTS.length) % SCREENSHOTS.length)
-  }
+  const primary = builds[0]
+  const stats: { value: string, label: string, title?: string }[] = [
+    { value: release.tag_name, label: "Version" },
+    { value: formatSize(primary.size), label: "APK size" },
+    ...(downloads !== null ? [{
+      value: formatDownloads(downloads),
+      label: "Downloads",
+      title: `${downloads.toLocaleString("en-US")} APK downloads across all releases`
+    }] : []),
+    { value: "Free", label: "No ads" },
+  ]
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] font-aspekta selection:bg-white selection:text-black antialiased flex flex-col justify-between">
-      <Header showBackButton={true} backUrl="/" />
-
-      <main className="pt-28 sm:pt-32 pb-24 max-w-[90%] md:max-w-[88%] xl:max-w-[85%] mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1">
-        <div className="max-w-3xl mx-auto">
-          {/* Hero */}
-          <div className="text-left sm:text-center pb-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-[#CCCCCC] mb-6">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#B2FE78]" aria-hidden="true" />
-              <span>{loading ? "Checking latest release…" : `Latest ${release.tag_name}`}</span>
-              {!loading && (
-                <>
-                  <span className="text-white/20">•</span>
-                  <span className="text-[#8E8E8E]">{formatDate(release.published_at)}</span>
-                </>
-              )}
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-medium tracking-tight text-[#EDEDED] leading-[1.1] mb-6">
-              Carrying the gallery everywhere
-            </h1>
-
-            <p className="text-base sm:text-lg text-[#8E8E8E] font-normal leading-relaxed mb-4 max-w-2xl mx-auto">
-              Curated wallpapers, a live effects editor, community submissions, automatic rotation, and custom adaptive icons — built natively for Android phones and tablets.
-            </p>
-
-            <p className="text-sm sm:text-base font-medium text-[#EDEDED] mb-8">
-              100% free, open source, and built without advertisements.
-            </p>
-          </div>
-
-          <div className="border-t border-white/[0.08] my-12" />
-
-          {/* Section 01: Direct Install Packages */}
-          <section className="space-y-6">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <span className="text-xs font-mono text-[#555555] block">01</span>
-              <div className="flex items-center gap-3 text-xs font-mono text-[#8E8E8E]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#666666]" />
-                  {formatDate(release.published_at)}
-                </span>
-                {totalDownloads > 0 && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06]">
-                    {totalDownloads.toLocaleString()} downloads
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-baseline justify-between gap-4 flex-wrap">
-              <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
-                Download {release.tag_name}
-              </h2>
-              <a
-                href={release.html_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
-              >
-                <span>GitHub Release</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-
-            <p className="text-sm sm:text-base text-[#8E8E8E] leading-relaxed">
-              Pick the APK matching your device architecture. Almost all phones and tablets made after 2016 use <span className="text-[#EDEDED]">ARM64-v8a</span>.
-            </p>
-
-            <div className="space-y-3 pt-2">
-              {sortedAssets.map((asset) => {
-                const arch = parseApkArch(asset.name)
-                return (
-                  <a
-                    key={asset.name}
-                    href={asset.browser_download_url}
-                    className={`flex items-center justify-between gap-4 p-4 rounded-xl border transition-all ${
-                      arch.recommend
-                        ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED] hover:bg-white shadow-sm"
-                        : "bg-[#121212] text-[#EDEDED] border-white/[0.08] hover:border-white/20 shadow-sm"
-                    }`}
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm">{arch.arch}</span>
-                        {arch.recommend && (
-                          <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-black/15 text-black font-semibold">
-                            Recommended
-                          </span>
-                        )}
-                      </div>
-                      <p className={`text-xs ${arch.recommend ? "text-black/70" : "text-[#707070]"}`}>
-                        {arch.desc} &bull; {formatSize(asset.size)}
-                      </p>
-                    </div>
-
-                    <div className={`flex items-center gap-1.5 text-xs font-medium shrink-0 ${arch.recommend ? "text-black" : "text-[#EDEDED]"}`}>
-                      <Download className="w-4 h-4" />
-                      <span>Download</span>
-                    </div>
-                  </a>
-                )
-              })}
-            </div>
-          </section>
-
-          {/* Section 02: Release Notes */}
-          <section className="space-y-6 mt-16 pt-16 border-t border-white/[0.08]">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono text-[#555555] block">02</span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#8E8E8E]">
-                <Sparkles className="w-3.5 h-3.5 text-[#B2FE78]" />
-                Changelog
-              </span>
-            </div>
-
-            <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
-              What&rsquo;s new in {release.tag_name}
-            </h2>
-
-            <div className="rounded-2xl bg-[#121212] border border-white/[0.08] p-6 shadow-sm">
-              <ReleaseNotesBody markdown={release.body} />
-            </div>
-
-            <div className="flex items-center gap-4 text-xs text-[#7A7A7A]">
-              <a
-                href="https://github.com/not-ayan/Wallwidgy_Android/releases"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-4 decoration-white/20 hover:text-[#EDEDED] hover:decoration-white transition-colors"
-              >
-                All releases &rarr;
-              </a>
-            </div>
-          </section>
-
-          {/* Section 03: Interface & Screenshots */}
-          <section className="space-y-6 mt-16 pt-16 border-t border-white/[0.08]">
-            <span className="text-xs font-mono text-[#555555] block">03</span>
-
-            <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
-              Visual interface
-            </h2>
-
-            <p className="text-sm sm:text-base text-[#8E8E8E] leading-relaxed">
-              Fresh captures from Wallwidgy {release.tag_name}. Swipe-friendly details, community gallery, adaptive icon switcher, and auto rotation.
-            </p>
-
-            <div className="rounded-2xl bg-[#121212] border border-white/[0.08] p-5 sm:p-6 space-y-4 shadow-sm">
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-                <span className="text-xs font-mono text-[#CCCCCC] truncate pr-2">
-                  {SCREENSHOTS[currentScreen].label}
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={prevScreenshot}
-                    className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.06] text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
-                    aria-label="Previous screenshot"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs font-mono text-[#8E8E8E] min-w-[3.25rem] text-center">
-                    {currentScreen + 1} / {SCREENSHOTS.length}
-                  </span>
-                  <button
-                    onClick={nextScreenshot}
-                    className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.06] text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
-                    aria-label="Next screenshot"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex justify-center py-6 bg-[#080808] rounded-xl overflow-hidden border border-white/[0.04]">
-                <div className="relative max-w-[260px] rounded-[28px] overflow-hidden shadow-2xl border-4 border-[#1F1F1F] bg-[#000000]">
-                  <img
-                    src={SCREENSHOTS[currentScreen].url}
-                    alt={SCREENSHOTS[currentScreen].label}
-                    decoding="async"
-                    className="w-full h-auto object-cover"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-center gap-1.5 pt-1 flex-wrap">
-                {SCREENSHOTS.map((s, idx) => (
-                  <button
-                    key={s.url}
-                    onClick={() => setCurrentScreen(idx)}
-                    className={`h-1.5 rounded-full transition-all ${
-                      idx === currentScreen ? "w-6 bg-[#EDEDED]" : "w-1.5 bg-white/20 hover:bg-white/40"
-                    }`}
-                    aria-label={s.label}
-                  />
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* Section 04: Capabilities */}
-          <section className="space-y-6 mt-16 pt-16 border-t border-white/[0.08]">
-            <span className="text-xs font-mono text-[#555555] block">04</span>
-
-            <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
-              Engine &amp; capabilities
-            </h2>
-
-            <div className="space-y-3 pt-2">
-              <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">Studio Effects Editor</h3>
-                <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  Apply live Atmosphere, Waves, Pixelate, Hexagons, Grid, and Dot Grid effects with tap-to-fullscreen preview before saving or setting.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">Community Gallery &amp; Submissions</h3>
-                <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  Browse member uploads, like and download wallpapers, and submit your own directly from the app or web.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">Auto Rotate &amp; Backup</h3>
-                <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  Schedule separate home and lock screen rotation from favorites, categories, or a local device folder — with one-tap backup of your current wallpapers.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">Open Source, Monet &amp; Ad-Free</h3>
-                <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  MIT-licensed Kotlin &amp; Compose codebase with zero ads or tracking SDKs, three adaptive icons (OG, Winter, Neo), and layered Monet monochrome support.
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <a
-                href="https://github.com/not-ayan/Wallwidgy_Android"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-medium text-[#EDEDED] underline underline-offset-4 decoration-white/25 hover:decoration-white transition-colors"
-              >
-                Inspect repository on GitHub &rarr;
-              </a>
-            </div>
-          </section>
-
-          {/* Colophon */}
-          <div className="mt-24 pt-12 border-t border-white/[0.08] flex flex-col sm:flex-row items-baseline justify-between gap-4 text-xs text-[#666666]">
-            <div>
-              Designed &amp; built by{" "}
-              <a
-                href="https://github.com/not-ayan"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#EDEDED] underline underline-offset-2 hover:opacity-80"
-              >
-                Ayan Biswas
-              </a>
-              .
-            </div>
-            <div className="font-mono">
-              WallWidgy &bull; 2026
+    <div className="min-h-screen bg-[#0A0A0A] font-aspekta text-[#EDEDED] antialiased selection:bg-white selection:text-black">
+      <Header showBackButton backUrl="/" />
+      <main className="mx-auto w-[88%] max-w-[1120px] pt-28 md:w-[82%] md:pt-32">
+        <section className="mb-10 grid grid-cols-[auto_1fr] items-center gap-x-5 md:mb-14 md:grid-cols-[1fr_auto]">
+          <img
+            src="/android/winter-icon.png" alt="" width={1000} height={1000}
+            className="size-[clamp(4.5rem,20vw,6rem)] rounded-[23%] ring-1 ring-inset ring-white/10 md:col-start-2 md:row-span-3 md:size-[clamp(12rem,20vw,16rem)]"
+          />
+          <div className="md:col-start-1 md:row-start-1">
+            <h1 className="text-[clamp(1.75rem,8vw,2.5rem)] font-medium leading-[1.1] tracking-[-0.045em] md:text-[clamp(3.25rem,5vw,4.5rem)]">WallWidgy</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm md:mt-3 md:text-base">
+              <a href="https://github.com/not-ayan" className="font-medium text-[#97ED8C] hover:underline">Ayan Biswas</a>
+              <span aria-hidden="true" className="hidden size-1 rounded-full bg-white/30 sm:block" />
+              <span className="basis-full text-[#aaa] sm:basis-auto">Wallpapers for Android</span>
             </div>
           </div>
+
+          <dl aria-busy={loading} className="col-span-2 my-7 flex items-center divide-x divide-white/15 md:col-span-1 md:my-8">
+            {stats.map(({ label, value, title }) => (
+              <div key={label} title={title} className="flex flex-1 flex-col-reverse items-center gap-1 md:flex-none md:px-6 md:first:pl-0 lg:px-8">
+                <dt className="text-[11px] text-[#aaa] sm:text-xs">{label}</dt>
+                <dd className="whitespace-nowrap text-sm font-medium tabular-nums sm:text-base">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div id="downloads" className="col-span-2 flex scroll-mt-24 items-center gap-1 min-[370px]:gap-3 sm:gap-4 md:col-span-1 lg:gap-6">
+            <div className="flex h-12 flex-1 items-stretch rounded-full bg-[#97ED8C] text-sm font-semibold text-[#0b200e] sm:flex-none">
+              <a
+                href={primary.browser_download_url}
+                title={`Download ${parseApkArch(primary.name).arch} · ${formatSize(primary.size)}`}
+                className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-l-full px-2 transition-colors hover:bg-white/20 sm:px-7 lg:px-9"
+              >
+                <Download size={17} strokeWidth={2.2} /> Download APK
+              </a>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger aria-label="Choose APK build" title="Choose APK build" className="grid w-12 place-items-center rounded-r-full border-l border-black/20 hover:bg-white/20">
+                  <ChevronDown size={18} />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content sideOffset={8} align="end" collisionPadding={16} className="z-[200] w-[min(21rem,90vw)] rounded-2xl border border-white/10 bg-[#181818] p-1.5 font-aspekta text-[#ededed] shadow-xl">
+                    <DropdownMenu.Label className="px-3 py-2 text-xs text-[#aaa]">Download {release.tag_name}</DropdownMenu.Label>
+                    {builds.map(asset => {
+                      const { arch, desc } = parseApkArch(asset.name)
+                      return (
+                        <DropdownMenu.Item key={asset.name} asChild>
+                          <a href={asset.browser_download_url} className="flex items-center justify-between gap-2 rounded-xl px-3 py-3 text-sm outline-none data-[highlighted]:bg-white/10">
+                            <span>{arch}<span className="mt-1 block text-xs text-[#aaa]">{desc}</span></span>
+                            <span className="whitespace-nowrap text-xs">{formatSize(asset.size)}</span>
+                          </a>
+                        </DropdownMenu.Item>
+                      )
+                    })}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </div>
+            <ShareButton />
+            <a href={REPOSITORY} aria-label="GitHub" title="GitHub" className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full text-sm font-medium text-[#ccc] hover:text-white">
+              <Github size={19} /><span className="hidden sm:inline">GitHub</span>
+            </a>
+          </div>
+        </section>
+
+        <ScreenshotGallery />
+
+        <div className="mt-12 grid gap-x-20 gap-y-10 md:mt-16 md:grid-cols-[minmax(0,2fr)_minmax(15rem,1fr)]">
+          <section>
+            <h2 className="text-2xl font-medium tracking-tight">About this app</h2>
+            <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-[#aaa]">
+              <p>Browse curated wallpapers and community uploads on your Android phone or tablet. Search by tag, save your favorites or share a wallpaper of your own.</p>
+              <p>Try effects like Waves and Pixelate before you set a wallpaper. Copy colors from its palette, or let Android match the app icon to your theme.</p>
+              <p>Set different schedules for your home and lock screens. WallWidgy can rotate through your favorites or a folder on your device and back up the pair you’re using now.</p>
+            </div>
+          </section>
+
+          <aside className="md:row-span-2">
+            <h2 className="text-2xl font-medium tracking-tight">App info</h2>
+            <dl className="mt-3 divide-y divide-white/10 text-sm">
+              {[
+                ["Updated", formatDate(release.published_at)],
+                ["Platform", "Android"],
+                ["Default build", parseApkArch(primary.name).arch],
+                ["License", "MIT"],
+              ].map(([key, value]) => (
+                <div key={key} className="flex justify-between gap-3 py-3.5">
+                  <dt className="text-[#aaa]">{key}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <a href={release.html_url} className="mt-4 inline-flex items-center gap-2 text-sm text-[#97ED8C] hover:underline">Release on GitHub <ExternalLink size={14} /></a>
+          </aside>
+
+          <section className="min-w-0 border-t border-white/10 pt-9">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h2 className="text-2xl font-medium tracking-tight">What’s new</h2>
+              <a className="inline-flex items-center gap-2 text-sm text-[#97ED8C] hover:underline" href={`${REPOSITORY}/releases`}>All releases <ExternalLink size={14} /></a>
+            </div>
+            <div className="break-words"><ReleaseNotesBody markdown={release.body} /></div>
+          </section>
         </div>
       </main>
-
       <Footer />
       <BackToTop />
     </div>

@@ -224,7 +224,10 @@ export default function AndroidPage() {
         const response = await fetch("https://api.github.com/repos/not-ayan/Wallwidgy_Android/releases/latest")
         if (response.ok) {
           const data = await response.json()
-          const apkAssets = (data.assets || []).filter((a: ReleaseAsset) => a.name?.endsWith(".apk"))
+          const apkAssets = (data.assets || []).filter(
+            (a: ReleaseAsset) =>
+              a.name?.endsWith(".apk") && !a.name.toLowerCase().includes("fdroid")
+          )
           if (apkAssets.length > 0) {
             const nextRelease: GithubRelease = {
               tag_name: data.tag_name || FALLBACK_RELEASE.tag_name,

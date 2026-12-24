@@ -1,11 +1,13 @@
 'use client'
 
-import Link from "next/link"
-import { useState, useEffect } from "react"
-import { Download, ChevronLeft, ChevronRight } from "lucide-react"
+import { useState, useEffect, type ReactNode } from "react"
+import { Download, ChevronLeft, ChevronRight, ExternalLink, Calendar, Sparkles } from "lucide-react"
 import Header from "../components/Header"
 import Footer from "../components/Footer"
 import BackToTop from "../components/BackToTop"
+
+const ANDROID_RELEASE_SEEN_KEY = "wallwidgy_android_seen_release"
+const ANDROID_RELEASE_CACHE_KEY = "wallwidgy_android_latest_tag_cache"
 
 interface ReleaseAsset {
   name: string
@@ -24,35 +26,72 @@ interface GithubRelease {
 }
 
 const FALLBACK_RELEASE: GithubRelease = {
-  tag_name: "v1.5",
-  name: "Wallwidgy v1.5 release",
-  published_at: "2026-06-20T08:58:06Z",
-  html_url: "https://github.com/not-ayan/wallwidgy_android/releases/tag/v1.5",
+  tag_name: "v2.0",
+  name: "Wallwidgy v2.0",
+  published_at: "2026-12-24T06:27:00Z",
+  html_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/tag/v2.0",
   assets: [
     {
-      name: "Wallwidgy-v1.5-arm64-v8a-release.apk",
-      browser_download_url: "https://github.com/not-ayan/wallwidgy_android/releases/download/v1.5/Wallwidgy-v1.5-arm64-v8a-release.apk",
-      size: 25923553,
-      download_count: 52
+      name: "Wallwidgy-v2.0-arm64-v8a-release.apk",
+      browser_download_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/download/v2.0/Wallwidgy-v2.0-arm64-v8a-release.apk",
+      size: 13930130,
+      download_count: 0
     },
     {
-      name: "Wallwidgy-v1.5-all-universal-release.apk",
-      browser_download_url: "https://github.com/not-ayan/wallwidgy_android/releases/download/v1.5/Wallwidgy-v1.5-all-universal-release.apk",
-      size: 61387754,
-      download_count: 84
+      name: "Wallwidgy-v2.0-armeabi-v7a-release.apk",
+      browser_download_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/download/v2.0/Wallwidgy-v2.0-armeabi-v7a-release.apk",
+      size: 10801502,
+      download_count: 0
     },
     {
-      name: "Wallwidgy-v1.5-armeabi-v7a-release.apk",
-      browser_download_url: "https://github.com/not-ayan/wallwidgy_android/releases/download/v1.5/Wallwidgy-v1.5-armeabi-v7a-release.apk",
-      size: 22794925,
-      download_count: 4
+      name: "Wallwidgy-v2.0-all-universal-release.apk",
+      browser_download_url: "https://github.com/not-ayan/Wallwidgy_Android/releases/download/v2.0/Wallwidgy-v2.0-all-universal-release.apk",
+      size: 49394331,
+      download_count: 0
     }
   ],
-  body: "Smart Semantic Search (Offline AI)\nAutomated Wallpaper Rotation\nOptimized minimal layout"
+  body: [
+    "Wallwidgy 2.0 is released — and oh boy, this is a big one!",
+    "",
+    "- **Brand-new UI** — thanks to **Zeel Walls** on the Play Store for the inspiration",
+    "- **Performance & animations** — a ton of performance fixes and smoother animations, thanks to **@ego1s1** for the idea",
+    "- **Community gallery & submissions (finally!)** — you can now submit your own wallpapers to Wallwidgy",
+    "- **Remade app icons & switcher** — they're actually beautiful now, with a switcher to pick between **Winter**, **OG**, and **Neo**",
+    "- **Editor effects** — added Atmosphere, Waves, Pixelate, Hexagons, Grid, and Dot Grid (more polish coming later)",
+    "- **Auto Rotate fixes** — fixed auto-rotate and added a new option to rotate from on-device wallpapers",
+    "- **Misc** — save current wallpapers before rotating, a nicer scrollbar, scroll-to-top button, tag viewer with back-gesture mapping back to the wallpaper you were viewing, and plenty more quality-of-life touches",
+    "",
+    "I honestly enjoyed working on this update — hope you enjoy it too!"
+  ].join("\n")
 }
+
+const SCREENSHOTS = [
+  { url: "/android/v2-home.jpg", label: "Home gallery" },
+  { url: "/android/v2-details.jpg", label: "Wallpaper details & palette" },
+  { url: "/android/v2-community.jpg", label: "Community gallery" },
+  { url: "/android/v2-autorotate.jpg", label: "Auto rotate & backup" },
+  { url: "/android/v2-icons.jpg", label: "App icon switcher (OG · Winter · Neo)" },
+  { url: "/android/v2-search.jpg", label: "Interactive search" },
+  { url: "/android/v2-tags.jpg", label: "Active tag filter & back navigation" },
+  { url: "/android/v2-profile.jpg", label: "Profile & synced setups" },
+  { url: "/android/v2-favorites.jpg", label: "Saved favorites" },
+  { url: "/android/v2-updater.jpg", label: "In-app updater" }
+]
 
 function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric"
+    })
+  } catch {
+    return iso
+  }
 }
 
 function parseApkArch(fileName: string) {
@@ -60,27 +99,115 @@ function parseApkArch(fileName: string) {
   if (nameLower.includes("arm64-v8a")) {
     return {
       arch: "ARM64-v8a",
-      desc: "Modern 64-bit devices (Android 8.0+)",
-      recommend: true
+      desc: "Modern 64-bit devices (recommended for most phones & tablets)",
+      recommend: true,
+      order: 0
     }
   } else if (nameLower.includes("armeabi-v7a")) {
     return {
       arch: "ARMEABI-v7a",
-      desc: "Legacy 32-bit devices",
-      recommend: false
+      desc: "Older 32-bit Android devices",
+      recommend: false,
+      order: 1
     }
   } else if (nameLower.includes("universal") || nameLower.includes("all-universal")) {
     return {
       arch: "Universal Package",
       desc: "Compatible with all chipsets",
-      recommend: false
+      recommend: false,
+      order: 2
     }
   }
   return {
     arch: "Standard Build",
     desc: "Default Android archive",
-    recommend: false
+    recommend: false,
+    order: 3
   }
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={i} className="font-medium text-[#EDEDED]">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={i}
+          className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/[0.06] text-[12px] font-mono text-[#EDEDED]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    return <span key={i}>{part}</span>
+  })
+}
+
+function ReleaseNotesBody({ markdown }: { markdown: string }) {
+  const mainBody = markdown.split(/\r?\n---\r?\n/)[0] || markdown
+  const lines = mainBody.split(/\r?\n/)
+
+  const blocks: ReactNode[] = []
+  let bullets: string[] = []
+
+  const flushBullets = (keyPrefix: number) => {
+    if (bullets.length === 0) return
+    blocks.push(
+      <ul key={`ul-${keyPrefix}`} className="space-y-2.5 my-3">
+        {bullets.map((b, idx) => (
+          <li key={idx} className="flex items-start gap-2.5 text-sm text-[#A6A6A6] leading-relaxed">
+            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#B2FE78] shrink-0" aria-hidden="true" />
+            <span>{renderInlineMarkdown(b)}</span>
+          </li>
+        ))}
+      </ul>
+    )
+    bullets = []
+  }
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim()
+    if (!line) {
+      flushBullets(idx)
+      return
+    }
+    if (line.startsWith("- ") || line.startsWith("* ")) {
+      bullets.push(line.slice(2).trim())
+      return
+    }
+    flushBullets(idx)
+    if (line.startsWith("### ")) {
+      blocks.push(
+        <h3 key={`h3-${idx}`} className="text-xs font-mono uppercase tracking-wider text-[#7A7A7A] mt-4 mb-2">
+          {line.slice(4).trim()}
+        </h3>
+      )
+      return
+    }
+    if (line.startsWith("## ")) {
+      blocks.push(
+        <h3 key={`h2-${idx}`} className="text-base font-medium text-[#EDEDED] mt-4 mb-2">
+          {line.slice(3).trim()}
+        </h3>
+      )
+      return
+    }
+    blocks.push(
+      <p key={`p-${idx}`} className="text-sm text-[#A6A6A6] leading-relaxed my-2">
+        {renderInlineMarkdown(line)}
+      </p>
+    )
+  })
+  flushBullets(lines.length)
+
+  return <div>{blocks}</div>
 }
 
 export default function AndroidPage() {
@@ -88,37 +215,41 @@ export default function AndroidPage() {
   const [loading, setLoading] = useState(true)
   const [currentScreen, setCurrentScreen] = useState(0)
 
-  const screenshots = [
-    { url: "/android/Screenshot_20260711-212432_com.notayan.wallwidgy.png", label: "Gallery browse" },
-    { url: "/android/Screenshot_20260711-212443_com.notayan.wallwidgy.png", label: "Wallpaper detail" },
-    { url: "/android/Screenshot_20260711-212451_com.notayan.wallwidgy.png", label: "Automated rotation" },
-    { url: "/android/Screenshot_20260711-212454_com.notayan.wallwidgy.png", label: "Semantic vector search" },
-    { url: "/android/Screenshot_20260711-212457_com.notayan.wallwidgy.png", label: "Color extraction" },
-    { url: "/android/Screenshot_20260711-212501_com.notayan.wallwidgy.png", label: "Saved favorites" },
-    { url: "/android/Screenshot_20260711-212505_com.notayan.wallwidgy.png", label: "Device settings" },
-    { url: "/android/Screenshot_20260711-212510_com.notayan.wallwidgy.png", label: "Widescreen adaptation" }
-  ]
+  const markReleaseSeen = (tag: string) => {
+    if (!tag) return
+    try {
+      window.localStorage.setItem(ANDROID_RELEASE_SEEN_KEY, tag)
+      window.sessionStorage.setItem(ANDROID_RELEASE_CACHE_KEY, tag)
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   useEffect(() => {
     async function fetchRelease() {
       try {
-        const response = await fetch("https://api.github.com/repos/not-ayan/wallwidgy_android/releases/latest")
+        const response = await fetch("https://api.github.com/repos/not-ayan/Wallwidgy_Android/releases/latest")
         if (response.ok) {
           const data = await response.json()
-          const apkAssets = (data.assets || []).filter((a: any) => a.name?.endsWith(".apk"))
+          const apkAssets = (data.assets || []).filter((a: ReleaseAsset) => a.name?.endsWith(".apk"))
           if (apkAssets.length > 0) {
-            setRelease({
+            const nextRelease: GithubRelease = {
               tag_name: data.tag_name || FALLBACK_RELEASE.tag_name,
               name: data.name || FALLBACK_RELEASE.name,
               published_at: data.published_at || FALLBACK_RELEASE.published_at,
               html_url: data.html_url || FALLBACK_RELEASE.html_url,
               assets: apkAssets,
               body: data.body || FALLBACK_RELEASE.body
-            })
+            }
+            setRelease(nextRelease)
+            markReleaseSeen(nextRelease.tag_name)
+            return
           }
         }
+        markReleaseSeen(FALLBACK_RELEASE.tag_name)
       } catch (err) {
         console.warn("Could not fetch release from GitHub API, using fallback data:", err)
+        markReleaseSeen(FALLBACK_RELEASE.tag_name)
       } finally {
         setLoading(false)
       }
@@ -128,38 +259,52 @@ export default function AndroidPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return
-    const nextIdx = (currentScreen + 1) % screenshots.length
+    const nextIdx = (currentScreen + 1) % SCREENSHOTS.length
     const preloadImg = new window.Image()
-    preloadImg.src = screenshots[nextIdx].url
+    preloadImg.src = SCREENSHOTS[nextIdx].url
     return () => {
       preloadImg.src = ""
     }
   }, [currentScreen])
 
+  const sortedAssets = [...release.assets].sort(
+    (a, b) => parseApkArch(a.name).order - parseApkArch(b.name).order
+  )
+  const totalDownloads = release.assets.reduce((acc, a) => acc + (a.download_count || 0), 0)
+
   const nextScreenshot = () => {
-    setCurrentScreen((prev) => (prev + 1) % screenshots.length)
+    setCurrentScreen((prev) => (prev + 1) % SCREENSHOTS.length)
   }
 
   const prevScreenshot = () => {
-    setCurrentScreen((prev) => (prev - 1 + screenshots.length) % screenshots.length)
+    setCurrentScreen((prev) => (prev - 1 + SCREENSHOTS.length) % SCREENSHOTS.length)
   }
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-[#EDEDED] font-aspekta selection:bg-white selection:text-black antialiased flex flex-col justify-between">
-      {/* Universal Consistent Site Header */}
       <Header showBackButton={true} backUrl="/" />
 
       <main className="pt-28 sm:pt-32 pb-24 max-w-[90%] md:max-w-[88%] xl:max-w-[85%] mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1">
         <div className="max-w-3xl mx-auto">
-          {/* Editorial Headline */}
+          {/* Hero */}
           <div className="text-left sm:text-center pb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-[#CCCCCC] mb-6">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#B2FE78]" aria-hidden="true" />
+              <span>{loading ? "Checking latest release…" : `Latest ${release.tag_name}`}</span>
+              {!loading && (
+                <>
+                  <span className="text-white/20">•</span>
+                  <span className="text-[#8E8E8E]">{formatDate(release.published_at)}</span>
+                </>
+              )}
+            </div>
+
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-medium tracking-tight text-[#EDEDED] leading-[1.1] mb-6">
               Carrying the gallery everywhere
             </h1>
 
-            {/* Lead Narrative */}
             <p className="text-base sm:text-lg text-[#8E8E8E] font-normal leading-relaxed mb-4 max-w-2xl mx-auto">
-              Take the minimal wallpaper collection to your phone. The native Android client features offline semantic vector search, automated wallpaper scheduling, and clean layouts built specifically for mobile screens.
+              Curated wallpapers, a live effects editor, community submissions, automatic rotation, and custom adaptive icons — built natively for Android phones and tablets.
             </p>
 
             <p className="text-sm sm:text-base font-medium text-[#EDEDED] mb-8">
@@ -167,42 +312,59 @@ export default function AndroidPage() {
             </p>
           </div>
 
-          {/* Subtle Hairline Divider */}
           <div className="border-t border-white/[0.08] my-12" />
 
-          {/* Section 01: Install packages */}
+          {/* Section 01: Direct Install Packages */}
           <section className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
               <span className="text-xs font-mono text-[#555555] block">01</span>
-              <span className="text-xs font-mono text-[#8E8E8E] px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06]">
-                {loading ? "Checking release..." : `Stable ${release.tag_name}`}
-              </span>
+              <div className="flex items-center gap-3 text-xs font-mono text-[#8E8E8E]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#666666]" />
+                  {formatDate(release.published_at)}
+                </span>
+                {totalDownloads > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.06]">
+                    {totalDownloads.toLocaleString()} downloads
+                  </span>
+                )}
+              </div>
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
-              Direct install packages
-            </h2>
+            <div className="flex items-baseline justify-between gap-4 flex-wrap">
+              <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
+                Download {release.tag_name}
+              </h2>
+              <a
+                href={release.html_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
+              >
+                <span>GitHub Release</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
 
             <p className="text-sm sm:text-base text-[#8E8E8E] leading-relaxed">
-              Choose the APK build for your device architecture. For almost all devices manufactured after 2016, choose ARM64.
+              Pick the APK matching your device architecture. Almost all phones and tablets made after 2016 use <span className="text-[#EDEDED]">ARM64-v8a</span>.
             </p>
 
-            {/* Package cards */}
             <div className="space-y-3 pt-2">
-              {release.assets.map((asset) => {
+              {sortedAssets.map((asset) => {
                 const arch = parseApkArch(asset.name)
                 return (
                   <a
                     key={asset.name}
                     href={asset.browser_download_url}
-                    className={`flex items-center justify-between p-4 rounded-xl border transition-all ${
+                    className={`flex items-center justify-between gap-4 p-4 rounded-xl border transition-all ${
                       arch.recommend
                         ? "bg-[#EDEDED] text-[#0A0A0A] border-[#EDEDED] hover:bg-white shadow-sm"
                         : "bg-[#121212] text-[#EDEDED] border-white/[0.08] hover:border-white/20 shadow-sm"
                     }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-medium text-sm">{arch.arch}</span>
                         {arch.recommend && (
                           <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-black/15 text-black font-semibold">
@@ -215,7 +377,7 @@ export default function AndroidPage() {
                       </p>
                     </div>
 
-                    <div className={`flex items-center gap-1.5 text-xs font-medium ${arch.recommend ? "text-black" : "text-[#EDEDED]"}`}>
+                    <div className={`flex items-center gap-1.5 text-xs font-medium shrink-0 ${arch.recommend ? "text-black" : "text-[#EDEDED]"}`}>
                       <Download className="w-4 h-4" />
                       <span>Download</span>
                     </div>
@@ -225,25 +387,54 @@ export default function AndroidPage() {
             </div>
           </section>
 
-          {/* Section 02: Interface & Screenshots */}
+          {/* Section 02: Release Notes */}
           <section className="space-y-6 mt-16 pt-16 border-t border-white/[0.08]">
-            <span className="text-xs font-mono text-[#555555] block">02</span>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono text-[#555555] block">02</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#8E8E8E]">
+                <Sparkles className="w-3.5 h-3.5 text-[#B2FE78]" />
+                Changelog
+              </span>
+            </div>
+
+            <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
+              What&rsquo;s new in {release.tag_name}
+            </h2>
+
+            <div className="rounded-2xl bg-[#121212] border border-white/[0.08] p-6 shadow-sm">
+              <ReleaseNotesBody markdown={release.body} />
+            </div>
+
+            <div className="flex items-center gap-4 text-xs text-[#7A7A7A]">
+              <a
+                href="https://github.com/not-ayan/Wallwidgy_Android/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4 decoration-white/20 hover:text-[#EDEDED] hover:decoration-white transition-colors"
+              >
+                All releases &rarr;
+              </a>
+            </div>
+          </section>
+
+          {/* Section 03: Interface & Screenshots */}
+          <section className="space-y-6 mt-16 pt-16 border-t border-white/[0.08]">
+            <span className="text-xs font-mono text-[#555555] block">03</span>
 
             <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
               Visual interface
             </h2>
 
             <p className="text-sm sm:text-base text-[#8E8E8E] leading-relaxed">
-              Browse captures from the native application. Designed with gesture navigation, offline AI search, and automatic rotation.
+              Fresh captures from Wallwidgy {release.tag_name}. Swipe-friendly details, community gallery, adaptive icon switcher, and auto rotation.
             </p>
 
-            {/* Minimal Device Frame Carousel */}
-            <div className="rounded-2xl bg-[#121212] border border-white/[0.08] p-6 space-y-4 shadow-sm">
+            <div className="rounded-2xl bg-[#121212] border border-white/[0.08] p-5 sm:p-6 space-y-4 shadow-sm">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-                <span className="text-xs font-mono text-[#8E8E8E]">
-                  {screenshots[currentScreen].label}
+                <span className="text-xs font-mono text-[#CCCCCC] truncate pr-2">
+                  {SCREENSHOTS[currentScreen].label}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={prevScreenshot}
                     className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.06] text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
@@ -251,8 +442,8 @@ export default function AndroidPage() {
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="text-xs font-mono text-[#8E8E8E] min-w-[3rem] text-center">
-                    {currentScreen + 1} / {screenshots.length}
+                  <span className="text-xs font-mono text-[#8E8E8E] min-w-[3.25rem] text-center">
+                    {currentScreen + 1} / {SCREENSHOTS.length}
                   </span>
                   <button
                     onClick={nextScreenshot}
@@ -264,21 +455,19 @@ export default function AndroidPage() {
                 </div>
               </div>
 
-              {/* Screenshot Display in Device Mockup */}
               <div className="flex justify-center py-6 bg-[#080808] rounded-xl overflow-hidden border border-white/[0.04]">
-                <div className="relative max-w-[240px] rounded-3xl overflow-hidden shadow-2xl border-4 border-[#1F1F1F] bg-[#000000]">
+                <div className="relative max-w-[260px] rounded-[28px] overflow-hidden shadow-2xl border-4 border-[#1F1F1F] bg-[#000000]">
                   <img
-                    src={screenshots[currentScreen].url}
-                    alt={screenshots[currentScreen].label}
+                    src={SCREENSHOTS[currentScreen].url}
+                    alt={SCREENSHOTS[currentScreen].label}
                     decoding="async"
                     className="w-full h-auto object-cover"
                   />
                 </div>
               </div>
 
-              {/* Indicator dots */}
-              <div className="flex items-center justify-center gap-1.5 pt-2">
-                {screenshots.map((s, idx) => (
+              <div className="flex items-center justify-center gap-1.5 pt-1 flex-wrap">
+                {SCREENSHOTS.map((s, idx) => (
                   <button
                     key={s.url}
                     onClick={() => setCurrentScreen(idx)}
@@ -292,44 +481,47 @@ export default function AndroidPage() {
             </div>
           </section>
 
-          {/* Section 03: Capabilities */}
+          {/* Section 04: Capabilities */}
           <section className="space-y-6 mt-16 pt-16 border-t border-white/[0.08]">
-            <span className="text-xs font-mono text-[#555555] block">03</span>
+            <span className="text-xs font-mono text-[#555555] block">04</span>
 
             <h2 className="text-2xl sm:text-3xl font-medium tracking-tight text-[#EDEDED]">
               Engine &amp; capabilities
             </h2>
 
-            <p className="text-sm sm:text-base text-[#8E8E8E] leading-relaxed">
-              WallWidgy Android is engineered for privacy and endurance. All semantic search features run locally on your device without sending queries to external servers.
-            </p>
-
             <div className="space-y-3 pt-2">
               <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">Local AI Semantic Search</h3>
+                <h3 className="text-sm font-medium text-[#EDEDED]">Studio Effects Editor</h3>
                 <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  Search wallpapers conceptually (e.g. &ldquo;moody rainy night&rdquo; or &ldquo;retro pixel art&rdquo;) using quantized on-device embeddings without internet access.
+                  Apply live Atmosphere, Waves, Pixelate, Hexagons, Grid, and Dot Grid effects with tap-to-fullscreen preview before saving or setting.
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">WorkManager Automatic Rotation</h3>
+                <h3 className="text-sm font-medium text-[#EDEDED]">Community Gallery &amp; Submissions</h3>
                 <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  Schedule background wallpaper changes at intervals of your choice. Efficient battery-conscious scheduling respects Android doze mode and Wi-Fi conditions.
+                  Browse member uploads, like and download wallpapers, and submit your own directly from the app or web.
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
-                <h3 className="text-sm font-medium text-[#EDEDED]">Open Source &amp; Ad-Free</h3>
+                <h3 className="text-sm font-medium text-[#EDEDED]">Auto Rotate &amp; Backup</h3>
                 <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                  No tracking SDKs, telemetry, or banner advertisements. The full Kotlin codebase is published under an open source license.
+                  Schedule separate home and lock screen rotation from favorites, categories, or a local device folder — with one-tap backup of your current wallpapers.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#121212] border border-white/[0.08] space-y-1 shadow-sm">
+                <h3 className="text-sm font-medium text-[#EDEDED]">Open Source, Monet &amp; Ad-Free</h3>
+                <p className="text-xs text-[#8E8E8E] leading-relaxed">
+                  MIT-licensed Kotlin &amp; Compose codebase with zero ads or tracking SDKs, three adaptive icons (OG, Winter, Neo), and layered Monet monochrome support.
                 </p>
               </div>
             </div>
 
             <div className="pt-2">
               <a
-                href="https://github.com/not-ayan/wallwidgy_android"
+                href="https://github.com/not-ayan/Wallwidgy_Android"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm font-medium text-[#EDEDED] underline underline-offset-4 decoration-white/25 hover:decoration-white transition-colors"

@@ -99,6 +99,9 @@ export default function Footer({ variant = 'default' }: FooterProps) {
               <Link href="/" className="text-[#8E8E8E] hover:text-[#EDEDED] transition-colors">
                 Home
               </Link>
+              <Link href="/community" className="text-[#8E8E8E] hover:text-[#EDEDED] transition-colors">
+                Community
+              </Link>
               <Link href="/favorites" className="text-[#8E8E8E] hover:text-[#EDEDED] transition-colors">
                 Favorites
               </Link>

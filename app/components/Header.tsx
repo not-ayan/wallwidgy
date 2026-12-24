@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Heart, Info, ArrowLeft, User, Smartphone } from "lucide-react"
+import { Heart, Info, ArrowLeft, User, Smartphone, Users } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { shouldDisableBlurEffects } from "@/lib/utils"
 import NotificationCenter from "./NotificationCenter"
@@ -14,6 +14,8 @@ import {
 } from "@clerk/nextjs"
 
 const NEWS_DOT_SEEN_KEY = "wallwidgy_news_dot_seen_v1"
+const ANDROID_RELEASE_SEEN_KEY = "wallwidgy_android_seen_release"
+const ANDROID_RELEASE_CACHE_KEY = "wallwidgy_android_latest_tag_cache"
 
 interface HeaderProps {
   showBackButton?: boolean
@@ -23,7 +25,10 @@ interface HeaderProps {
 export default function Header({ showBackButton = false, backUrl = "/" }: HeaderProps) {
   const pathname = usePathname()
   const [hasSeenNewsDot, setHasSeenNewsDot] = useState(true)
+  const [latestAndroidTag, setLatestAndroidTag] = useState<string | null>(null)
+  const [hasSeenAndroidDot, setHasSeenAndroidDot] = useState(true)
   const showNewsDot = pathname !== "/news" && !hasSeenNewsDot
+  const showAndroidDot = pathname !== "/android" && Boolean(latestAndroidTag) && !hasSeenAndroidDot
   const [disableBlur, setDisableBlur] = useState(false)
   const [isVisible, setIsVisible] = useState(true)
   const lastScrollYRef = useRef(0)
@@ -49,6 +54,66 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
     setHasSeenNewsDot(true)
     try {
       window.localStorage.setItem(NEWS_DOT_SEEN_KEY, "1")
+    } catch {
+      // Ignore storage failures in restricted browsing modes
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+
+    const applyLatestTag = (tag: string) => {
+      if (cancelled || !tag) return
+      setLatestAndroidTag(tag)
+      try {
+        if (pathname === "/android") {
+          window.localStorage.setItem(ANDROID_RELEASE_SEEN_KEY, tag)
+          setHasSeenAndroidDot(true)
+          return
+        }
+        const seen = window.localStorage.getItem(ANDROID_RELEASE_SEEN_KEY)
+        setHasSeenAndroidDot(seen === tag)
+      } catch {
+        setHasSeenAndroidDot(true)
+      }
+    }
+
+    try {
+      const cached = window.sessionStorage.getItem(ANDROID_RELEASE_CACHE_KEY)
+      if (cached) {
+        applyLatestTag(cached)
+        return
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    fetch("https://api.github.com/repos/not-ayan/Wallwidgy_Android/releases/latest")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const tag = typeof data?.tag_name === "string" ? data.tag_name.trim() : ""
+        if (!tag) return
+        try {
+          window.sessionStorage.setItem(ANDROID_RELEASE_CACHE_KEY, tag)
+        } catch {
+          // Ignore sessionStorage errors
+        }
+        applyLatestTag(tag)
+      })
+      .catch(() => {
+        // Silently ignore network errors
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [pathname])
+
+  const markAndroidDotSeen = () => {
+    setHasSeenAndroidDot(true)
+    if (!latestAndroidTag) return
+    try {
+      window.localStorage.setItem(ANDROID_RELEASE_SEEN_KEY, latestAndroidTag)
     } catch {
       // Ignore storage failures in restricted browsing modes
     }
@@ -117,6 +182,15 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
             {/* Quiet Nav Pill */}
             <div className="flex items-center gap-0.5 bg-white/[0.03] border border-white/[0.06] rounded-full p-1">
               <Link
+                href="/community"
+                prefetch={false}
+                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
+                aria-label="Community"
+                title="Community"
+              >
+                <Users className="w-4 h-4" />
+              </Link>
+              <Link
                 href="/favorites"
                 prefetch={false}
                 className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
@@ -127,11 +201,18 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
               </Link>
               <Link
                 href="/android"
-                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
-                aria-label="Android App"
-                title="Android App"
+                onClick={markAndroidDotSeen}
+                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
+                aria-label={showAndroidDot && latestAndroidTag ? `Android App — New release ${latestAndroidTag}` : "Android App"}
+                title={showAndroidDot && latestAndroidTag ? `Android App — ${latestAndroidTag} available` : "Android App"}
               >
                 <Smartphone className="w-4 h-4" />
+                {showAndroidDot && (
+                  <span
+                    className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#B2FE78] rounded-full ring-2 ring-[#0A0A0A]"
+                    aria-hidden="true"
+                  />
+                )}
               </Link>
               <Link
                 href={showNewsDot ? "/news#ad-note" : "/news"}

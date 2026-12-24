@@ -260,7 +260,7 @@ export default function AndroidPage() {
     ...(downloads !== null ? [{
       value: formatDownloads(downloads),
       label: "Downloads",
-      title: `${downloads.toLocaleString("en-US")} APK downloads across all releases`
+      title: `${downloads.toLocaleString("en-US")} APK downloads across all versions combined`
     }] : []),
     { value: "Free", label: "No ads" },
   ]
@@ -285,9 +285,24 @@ export default function AndroidPage() {
 
           <dl aria-busy={loading} className="col-span-2 my-7 flex items-center divide-x divide-white/15 md:col-span-1 md:my-8">
             {stats.map(({ label, value, title }) => (
-              <div key={label} title={title} className="flex flex-1 flex-col-reverse items-center gap-1 md:flex-none md:px-6 md:first:pl-0 lg:px-8">
+              <div key={label} className="group relative flex flex-1 flex-col-reverse items-center gap-1 md:flex-none md:px-6 md:first:pl-0 lg:px-8">
                 <dt className="text-[11px] text-[#aaa] sm:text-xs">{label}</dt>
-                <dd className="whitespace-nowrap text-sm font-medium tabular-nums sm:text-base">{value}</dd>
+                <dd
+                  tabIndex={title ? 0 : undefined}
+                  aria-describedby={title ? "download-total" : undefined}
+                  className="whitespace-nowrap text-sm font-medium tabular-nums sm:text-base"
+                >
+                  {value}
+                  {title && (
+                    <span
+                      id="download-total"
+                      role="tooltip"
+                      className="pointer-events-none invisible absolute bottom-full left-1/2 z-10 mb-2 w-52 -translate-x-1/2 whitespace-normal rounded-xl border border-white/10 bg-[#222] px-3 py-2 text-center text-xs font-normal leading-relaxed text-white shadow-lg group-hover:visible group-focus-within:visible"
+                    >
+                      {title}
+                    </span>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

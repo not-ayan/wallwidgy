@@ -313,7 +313,7 @@ export default function AndroidPage() {
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm md:mt-3 md:text-base">
               <a href="https://github.com/not-ayan" className="font-medium text-[#97ED8C] hover:underline">Ayan Biswas</a>
               <span aria-hidden="true" className="hidden size-1 rounded-full bg-white/30 sm:block" />
-              <span className="basis-full text-[#aaa] sm:basis-auto">Wallpapers for Android</span>
+              <span className="basis-full text-[#aaa] sm:basis-auto">Wallpaper App for Android</span>
             </div>
           </div>
 

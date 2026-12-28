@@ -5,6 +5,7 @@ import Link from "next/link"
 import dynamic from "next/dynamic"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import {
+  BookOpen,
   Check,
   ChevronDown,
   Download,
@@ -16,6 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
   Upload,
+  X,
 } from "lucide-react"
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
@@ -79,6 +81,31 @@ export default function CommunityClient() {
 
   const [selected, setSelected] = useState<CommunitySubmissionDTO | null>(null)
   const [modalList, setModalList] = useState<CommunitySubmissionDTO[] | null>(null)
+  const [communityConfig, setCommunityConfig] = useState<{
+    notice: string
+    rules: string[]
+    updatedAt: number
+  } | null>(null)
+  const [rulesModalOpen, setRulesModalOpen] = useState(false)
+  const [dismissedNotice, setDismissedNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    fetch("/api/community/config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || !Array.isArray(data.rules)) return
+        setCommunityConfig({
+          notice: typeof data.notice === "string" ? data.notice : "",
+          rules: data.rules,
+          updatedAt: Number(data.updatedAt || 0),
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     setIsMac(navigator?.platform?.includes("Mac") || false)
@@ -335,6 +362,16 @@ export default function CommunityClient() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  {communityConfig && communityConfig.rules.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#8E8E8E] hover:text-[#EDEDED] transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Rules</span>
+                    </button>
+                  )}
                   {isAdmin && (
                     <Link
                       href="/admin/community"
@@ -365,6 +402,54 @@ export default function CommunityClient() {
                 </div>
               </div>
             </header>
+
+            {communityConfig?.notice && dismissedNotice !== communityConfig.notice && (
+              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] border border-white/[0.08] px-4 py-2.5 text-xs text-[#EDEDED]">
+                <span className="leading-relaxed">{communityConfig.notice}</span>
+                <button
+                  type="button"
+                  onClick={() => setDismissedNotice(communityConfig.notice)}
+                  aria-label="Dismiss notice"
+                  className="p-1 rounded-full text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08] shrink-0 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {rulesModalOpen && communityConfig && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+                onClick={() => setRulesModalOpen(false)}
+              >
+                <div
+                  className="w-full max-w-md rounded-2xl bg-[#121212] border border-white/[0.10] p-6 space-y-4 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-medium text-[#EDEDED]">Community rules</h2>
+                    <button
+                      type="button"
+                      onClick={() => setRulesModalOpen(false)}
+                      aria-label="Close rules"
+                      className="p-1.5 rounded-full text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.08]"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <ol className="space-y-2.5 list-decimal list-inside text-sm text-[#A6A6A6] leading-relaxed">
+                    {communityConfig.rules.map((rule, idx) => (
+                      <li key={idx}>{rule}</li>
+                    ))}
+                  </ol>
+                  {communityConfig.updatedAt > 0 && (
+                    <p className="text-[11px] font-mono text-[#66666A] pt-2 border-t border-white/[0.06]">
+                      Updated {new Date(communityConfig.updatedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Tight Filter Toolbar */}
             {tab === "gallery" && (

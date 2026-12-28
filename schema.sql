@@ -43,3 +43,11 @@ CREATE TABLE IF NOT EXISTS app_auth_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_app_auth_sessions_user ON app_auth_sessions(user_id, revoked_at);
 CREATE INDEX IF NOT EXISTS idx_app_auth_sessions_refresh ON app_auth_sessions(refresh_token_hash);
+
+-- Remote community config (rules & announcements editable without app releases)
+CREATE TABLE IF NOT EXISTS community_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_by TEXT,
+  updated_at INTEGER NOT NULL
+);

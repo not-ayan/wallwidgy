@@ -381,6 +381,14 @@ async function ensureCommunityTables(db: any): Promise<void> {
     db.prepare(
       `CREATE INDEX IF NOT EXISTS idx_community_reports_submission ON community_reports(submission_id, status)`
     ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS community_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_by TEXT,
+        updated_at INTEGER NOT NULL
+      )`
+    ),
   ])
   tablesInitialized = true
 }
@@ -1612,4 +1620,96 @@ export function communityErrorResponse(err: unknown, fallback = 'Community reque
     { error: 'server_error', message: fallback },
     { status: 500, headers: { 'Cache-Control': 'no-store' } }
   )
+}
+
+export interface CommunityConfig {
+  notice: string
+  rules: string[]
+  updatedAt: number
+}
+
+const COMMUNITY_CONFIG_KEY = 'community_info'
+export const COMMUNITY_MAX_NOTICE_LEN = 280
+export const COMMUNITY_MAX_RULES_COUNT = 20
+export const COMMUNITY_MAX_RULE_LEN = 240
+
+export const DEFAULT_COMMUNITY_RULES: string[] = [
+  'High-resolution, clean wallpapers only (minimum 400px, no blurry screenshots).',
+  'No watermarks, logos, or promotional overlays.',
+  'Credit the original artist or link the source when known.',
+  'No NSFW, hateful, or offensive content.',
+  'No duplicate uploads already in the gallery.',
+]
+
+export async function getCommunityConfig(): Promise<CommunityConfig> {
+  const db = await getD1()
+  if (!db) {
+    return { notice: '', rules: DEFAULT_COMMUNITY_RULES, updatedAt: 0 }
+  }
+  try {
+    await ensureCommunityTables(db)
+    const row = (await db
+      .prepare(`SELECT value, updated_at FROM community_config WHERE key = ?`)
+      .bind(COMMUNITY_CONFIG_KEY)
+      .first()) as { value?: string; updated_at?: number } | null
+    if (!row?.value) {
+      return { notice: '', rules: DEFAULT_COMMUNITY_RULES, updatedAt: 0 }
+    }
+    const parsed = JSON.parse(row.value) as Partial<CommunityConfig>
+    const notice = typeof parsed.notice === 'string' ? parsed.notice.trim().slice(0, COMMUNITY_MAX_NOTICE_LEN) : ''
+    const rules = Array.isArray(parsed.rules)
+      ? parsed.rules
+          .filter((r): r is string => typeof r === 'string')
+          .map((r) => r.trim().slice(0, COMMUNITY_MAX_RULE_LEN))
+          .filter(Boolean)
+          .slice(0, COMMUNITY_MAX_RULES_COUNT)
+      : DEFAULT_COMMUNITY_RULES
+    return {
+      notice,
+      rules: rules.length > 0 ? rules : DEFAULT_COMMUNITY_RULES,
+      updatedAt: Number(row.updated_at || parsed.updatedAt || 0),
+    }
+  } catch (err) {
+    console.warn('Failed to load community config, using defaults:', err)
+    return { notice: '', rules: DEFAULT_COMMUNITY_RULES, updatedAt: 0 }
+  }
+}
+
+export async function updateCommunityConfig(input: {
+  notice?: string | null
+  rules?: string[] | null
+  adminUserId: string
+}): Promise<CommunityConfig> {
+  const db = await getD1()
+  if (!db) {
+    throw new CommunityError('db_unavailable', 'Database unavailable', 503)
+  }
+  await ensureCommunityTables(db)
+  const notice = typeof input.notice === 'string' ? input.notice.trim().slice(0, COMMUNITY_MAX_NOTICE_LEN) : ''
+  const rawRules = Array.isArray(input.rules) ? input.rules : []
+  const rules = rawRules
+    .filter((r): r is string => typeof r === 'string')
+    .map((r) => r.trim().slice(0, COMMUNITY_MAX_RULE_LEN))
+    .filter(Boolean)
+    .slice(0, COMMUNITY_MAX_RULES_COUNT)
+
+  if (rules.length === 0) {
+    throw new CommunityError('invalid_rules', 'Provide at least one non-empty rule', 400)
+  }
+
+  const now = Date.now()
+  const payload: CommunityConfig = { notice, rules, updatedAt: now }
+  await db
+    .prepare(
+      `INSERT INTO community_config (key, value, updated_by, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at`
+    )
+    .bind(COMMUNITY_CONFIG_KEY, JSON.stringify(payload), input.adminUserId, now)
+    .run()
+
+  return payload
 }

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useAuth } from "@clerk/nextjs"
-import { Check, ExternalLink, Flag, ShieldAlert, Trash2, X } from "lucide-react"
+import { BookOpen, Check, ChevronDown, ExternalLink, Flag, ShieldAlert, Trash2, X } from "lucide-react"
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
 import {
@@ -61,6 +61,58 @@ export default function AdminCommunityClient() {
   const [forbidden, setForbidden] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
+  const [noticeDraft, setNoticeDraft] = useState("")
+  const [rulesTextDraft, setRulesTextDraft] = useState("")
+  const [savingConfig, setSavingConfig] = useState(false)
+
+  const loadConfig = useCallback(async () => {
+    if (!isSignedIn) return
+    try {
+      const res = await fetch("/api/admin/community/config", { cache: "no-store" })
+      if (!res.ok) return
+      const data = (await res.json()) as { notice?: string; rules?: string[] }
+      setNoticeDraft(data.notice || "")
+      setRulesTextDraft(Array.isArray(data.rules) ? data.rules.join("\n") : "")
+    } catch {
+      // Non-fatal
+    }
+  }, [isSignedIn])
+
+  useEffect(() => {
+    if (isSignedIn) loadConfig()
+  }, [isSignedIn, loadConfig])
+
+  const saveConfig = async () => {
+    const rules = rulesTextDraft
+      .split(/\r?\n/)
+      .map((r) => r.trim())
+      .filter(Boolean)
+    if (rules.length === 0) {
+      showSakugaToast("Add at least one rule")
+      return
+    }
+    setSavingConfig(true)
+    try {
+      const res = await fetch("/api/admin/community/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notice: noticeDraft.trim(), rules }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.message || "Failed to save rules")
+      }
+      const saved = (await res.json()) as { notice?: string; rules?: string[] }
+      setNoticeDraft(saved.notice || "")
+      setRulesTextDraft(Array.isArray(saved.rules) ? saved.rules.join("\n") : "")
+      showSakugaToast("Community rules & notice saved")
+    } catch (err) {
+      showSakugaToast(err instanceof Error ? err.message : "Save failed")
+    } finally {
+      setSavingConfig(false)
+    }
+  }
 
   const loadQueue = useCallback(async () => {
     if (!isSignedIn) return
@@ -243,6 +295,64 @@ export default function AdminCommunityClient() {
                 ))}
               </div>
             </header>
+
+            {/* Remote Rules & Notice Editor (no app release needed) */}
+            <section className="mt-5 rounded-2xl bg-[#121212] border border-white/[0.08] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setRulesOpen((v) => !v)}
+                className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-[#EDEDED]">
+                  <BookOpen className="w-4 h-4 text-[#8E8E8E]" />
+                  <span>Community rules &amp; notice</span>
+                  <span className="text-[11px] font-mono text-[#66666A] font-normal">
+                    live on web &amp; app
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#8E8E8E] transition-transform ${rulesOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+              {rulesOpen && (
+                <div className="px-5 pb-5 pt-2 border-t border-white/[0.06] space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-[#8E8E8E] block">
+                      Optional notice banner (leave blank to hide)
+                    </label>
+                    <input
+                      type="text"
+                      value={noticeDraft}
+                      onChange={(e) => setNoticeDraft(e.target.value)}
+                      maxLength={280}
+                      placeholder="e.g. Winter submissions are open through February!"
+                      className="w-full h-9 px-3 rounded-lg bg-[#0A0A0A] border border-white/[0.10] text-sm text-[#EDEDED] placeholder:text-[#55555A] focus:outline-none focus:border-white/25"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-[#8E8E8E] block">
+                      Rules (one per line)
+                    </label>
+                    <textarea
+                      value={rulesTextDraft}
+                      onChange={(e) => setRulesTextDraft(e.target.value)}
+                      rows={6}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0A0A0A] border border-white/[0.10] text-sm text-[#EDEDED] placeholder:text-[#55555A] focus:outline-none focus:border-white/25 leading-relaxed"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={saveConfig}
+                      disabled={savingConfig}
+                      className="h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white disabled:opacity-50 text-xs font-medium transition-colors"
+                    >
+                      {savingConfig ? "Saving…" : "Save rules"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
 
             {error ? (
               <div className="my-12 rounded-2xl bg-[#121212] border border-white/[0.08] p-8 text-center">

@@ -730,7 +730,7 @@ export default function CommunityWallpaperModal({
               onClose()
             }
           }}
-          className={`relative z-10 w-full h-full flex items-center justify-center p-4 pt-16 pb-20 lg:p-12 lg:pb-20 select-none ${
+          className={`relative z-10 w-full h-full flex items-center justify-center p-4 pt-16 lg:px-12 lg:pt-12 pb-[calc(4.5rem+max(1rem,env(safe-area-inset-bottom)))] select-none ${
             zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
           }`}
         >
@@ -773,22 +773,27 @@ export default function CommunityWallpaperModal({
         </div>
 
         {/* Bottom Floating Control Bar */}
-        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 p-1.5 rounded-full bg-[#111112]/95 border border-white/[0.1] shadow-[0_8px_28px_rgba(0,0,0,0.65)]">
-          <div className="flex items-center gap-0.5 px-1 rounded-full bg-white/[0.04]">
+        <div
+          role="group"
+          aria-label="Wallpaper controls"
+          className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex w-max -translate-x-1/2 items-center gap-1 rounded-[20px] border border-white/10 bg-[#151515]/95 p-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.35)] sm:gap-2"
+        >
+          <div className="flex items-center">
             <button
               type="button"
               onClick={handleZoomOut}
               disabled={zoom <= 1}
               aria-label="Zoom out"
-              className="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] disabled:opacity-30 flex items-center justify-center transition-colors"
+              className="grid h-10 w-9 place-items-center rounded-xl text-white/80 transition-colors enabled:hover:bg-white/10 enabled:hover:text-white disabled:text-white/25 sm:w-10"
             >
-              <Minus className="w-3.5 h-3.5 stroke-[1.5]" />
+              <Minus className="size-4 stroke-[1.8]" />
             </button>
             <button
               type="button"
               onClick={resetZoom}
               title="Reset zoom (0)"
-              className="text-xs font-mono tabular-nums text-[#EDEDED] min-w-[44px] text-center"
+              aria-label={`Reset zoom, currently ${Math.round(zoom * 100)}%`}
+              className="h-10 w-12 rounded-xl text-center text-[13px] font-medium tabular-nums text-[#EDEDED] transition-colors hover:bg-white/10"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -797,27 +802,29 @@ export default function CommunityWallpaperModal({
               onClick={handleZoomIn}
               disabled={zoom >= 4}
               aria-label="Zoom in"
-              className="w-7 h-7 rounded-full hover:bg-white/[0.08] text-[#8E8E8E] hover:text-[#EDEDED] disabled:opacity-30 flex items-center justify-center transition-colors"
+              className="grid h-10 w-9 place-items-center rounded-xl text-white/80 transition-colors enabled:hover:bg-white/10 enabled:hover:text-white disabled:text-white/25 sm:w-10"
             >
-              <Plus className="w-3.5 h-3.5 stroke-[1.5]" />
+              <Plus className="size-4 stroke-[1.8]" />
             </button>
           </div>
 
           <div
-            className={`${isRailHidden ? "flex" : "flex lg:hidden"} items-center gap-1.5 pl-2 border-l border-white/[0.08]`}
+            className={`${isRailHidden ? "flex" : "flex lg:hidden"} items-center gap-1 before:mr-1 before:h-5 before:w-px before:bg-white/15 sm:gap-2`}
           >
             {item.status === "approved" && (
               <button
                 type="button"
                 onClick={() => onToggleLike(item)}
-                className={`h-8 px-3 rounded-full text-xs font-mono tabular-nums inline-flex items-center gap-1.5 transition-colors ${
+                aria-label={`Like wallpaper, ${item.likeCount} likes`}
+                aria-pressed={item.likedByMe}
+                className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-2 text-[13px] font-medium tabular-nums transition-colors sm:px-3 ${
                   item.likedByMe
                     ? "bg-[#DF8484]/15 text-[#DF8484]"
-                    : "text-[#8E8E8E] hover:text-[#EDEDED] hover:bg-white/[0.06]"
+                    : "text-white/75 hover:text-white hover:bg-white/[0.06]"
                 }`}
               >
                 <Heart
-                  className={`w-3.5 h-3.5 stroke-[1.5] ${item.likedByMe ? "fill-[#DF8484]" : ""}`}
+                  className={`size-[17px] stroke-[1.8] ${item.likedByMe ? "fill-[#DF8484]" : ""}`}
                 />
                 <span>{item.likeCount}</span>
               </button>
@@ -826,16 +833,16 @@ export default function CommunityWallpaperModal({
               type="button"
               onClick={handleDownloadClick}
               disabled={downloadState === "saving"}
-              className="h-8 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-70"
+              className="inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-[14px] bg-[#EDEDED] px-3 text-[13px] font-medium text-[#0A0A0A] transition-colors hover:bg-white disabled:opacity-70 min-[400px]:min-w-[118px]"
             >
               {downloadState === "saving" ? (
-                <Loader2 className="w-3.5 h-3.5 stroke-[1.5] animate-spin" />
+                <Loader2 className="size-4 stroke-[1.8] animate-spin" />
               ) : downloadState === "saved" ? (
-                <Check className="w-3.5 h-3.5 stroke-[1.5]" />
+                <Check className="size-4 stroke-[1.8]" />
               ) : (
-                <Download className="w-3.5 h-3.5 stroke-[1.5]" />
+                <Download className="size-4 stroke-[1.8]" />
               )}
-              <span>
+              <span className="sr-only min-[400px]:not-sr-only" aria-live="polite">
                 {downloadState === "saving"
                   ? "Saving"
                   : downloadState === "saved"

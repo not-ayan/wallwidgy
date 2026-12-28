@@ -192,77 +192,94 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
             </Link>
           </div>
 
-          {/* Right: Navigation Pill & User Actions */}
-          <div className="flex items-center gap-1 min-[370px]:gap-2.5 sm:gap-3">
-            {/* Quiet Nav Pill */}
-            <div className="flex items-center gap-0.5 bg-white/[0.03] border border-white/[0.06] rounded-full p-1">
-              <Link
-                href="/community"
-                prefetch={false}
-                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
-                aria-label="Community"
-                title="Community"
-              >
-                <Users className="w-4 h-4" />
-              </Link>
-              <Link
-                href="/favorites"
-                prefetch={false}
-                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
-                aria-label="Favorites"
-                title="Favorites"
-              >
-                <Heart className="w-4 h-4" />
-              </Link>
-              <Link
-                href="/android"
-                onClick={markAndroidDotSeen}
-                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
-                aria-label={showAndroidDot && latestAndroidTag ? `Android App — New release ${latestAndroidTag}` : "Android App"}
-                title={showAndroidDot && latestAndroidTag ? `Android App — ${latestAndroidTag} available` : "Android App"}
-              >
-                <Smartphone className="w-4 h-4" />
-                {showAndroidDot && (
-                  <span
-                    className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#B2FE78] rounded-full ring-2 ring-[#0A0A0A]"
-                    aria-hidden="true"
-                  />
-                )}
-              </Link>
-              <Link
-                href={showNewsDot ? "/news#ad-note" : "/news"}
-                onClick={markNewsDotSeen}
-                className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
-                aria-label="Journal — Note on domain costs and ads"
-                title="Journal — About the single grid ad"
-              >
-                <Info className="w-4 h-4" />
-                {showNewsDot && (
-                  <span
-                    className="absolute top-1 right-1 w-1.5 h-1.5 bg-amber-400 rounded-full ring-2 ring-[#0A0A0A]"
-                    aria-hidden="true"
-                  />
-                )}
-              </Link>
-            </div>
+          <NotificationCenter>
+            {(toggleNotifications, unreadCount, isOpen) => {
+              const bell = (
+                <button
+                  type="button"
+                  aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : "Notifications"}
+                  aria-expanded={isOpen}
+                  title="Notifications"
+                  onClick={toggleNotifications}
+                  className="relative rounded-full p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white aria-expanded:text-white"
+                >
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span aria-hidden="true" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[#97ED8C] ring-2 ring-[#0A0A0A]" />
+                  )}
+                </button>
+              )
 
-            <NotificationCenter>
-              {(toggleNotifications, unreadCount, isOpen) => (
-                <>
-                  <SignedOut>
-                    <button
-                      type="button"
-                      aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : "Notifications"}
-                      aria-expanded={isOpen}
-                      title="Notifications"
-                      onClick={toggleNotifications}
-                      className="relative rounded-full border border-white/10 bg-white/[0.03] p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white aria-expanded:text-white"
+              return (
+                <div className="flex items-center gap-1 min-[370px]:gap-2.5 sm:gap-3">
+                  <div className="flex items-center gap-0.5 rounded-full border border-white/[0.06] bg-white/[0.03] p-1">
+                    <Link
+                      href="/community"
+                      prefetch={false}
+                      className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
+                      aria-label="Community"
+                      title="Community"
                     >
-                      <Bell className="h-4 w-4" />
-                      {unreadCount > 0 && (
-                        <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#97ED8C] ring-2 ring-[#0A0A0A]" />
+                      <Users className="w-4 h-4" />
+                    </Link>
+                    <Link
+                      href="/favorites"
+                      prefetch={false}
+                      className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors"
+                      aria-label="Favorites"
+                      title="Favorites"
+                    >
+                      <Heart className="w-4 h-4" />
+                    </Link>
+                    <Link
+                      href="/android"
+                      onClick={markAndroidDotSeen}
+                      className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
+                      aria-label={showAndroidDot && latestAndroidTag ? `Android App — New release ${latestAndroidTag}` : "Android App"}
+                      title={showAndroidDot && latestAndroidTag ? `Android App — ${latestAndroidTag} available` : "Android App"}
+                    >
+                      <Smartphone className="w-4 h-4" />
+                      {showAndroidDot && (
+                        <span
+                          className="absolute top-1 right-1 w-1.5 h-1.5 bg-[#B2FE78] rounded-full ring-2 ring-[#0A0A0A]"
+                          aria-hidden="true"
+                        />
                       )}
-                    </button>
+                    </Link>
+                    <Link
+                      href={showNewsDot ? "/news#ad-note" : "/news"}
+                      onClick={markNewsDotSeen}
+                      className="p-1.5 text-white/50 hover:text-white hover:bg-white/[0.06] rounded-full transition-colors relative"
+                      aria-label="Journal — Note on domain costs and ads"
+                      title="Journal — About the single grid ad"
+                    >
+                      <Info className="w-4 h-4" />
+                      {showNewsDot && (
+                        <span
+                          className="absolute top-1 right-1 w-1.5 h-1.5 bg-amber-400 rounded-full ring-2 ring-[#0A0A0A]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </Link>
+                    <SignedOut>
+                      <div className="hidden sm:flex">{bell}</div>
+                    </SignedOut>
+                  </div>
+                  <SignedOut>
+                    <div className="flex items-center gap-1 rounded-full border border-white/[0.06] bg-white/[0.03] p-1 sm:contents">
+                      <div className="flex sm:hidden">{bell}</div>
+                      <SignInButton mode="modal">
+                        <button
+                          type="button"
+                          aria-label="Sign In"
+                          onClick={() => { if (isOpen) toggleNotifications() }}
+                          className="rounded-full bg-white p-1.5 text-xs font-medium text-black transition-colors hover:bg-white/90 sm:px-4 sm:py-2"
+                        >
+                          <User className="h-4 w-4 sm:hidden" />
+                          <span className="hidden sm:inline">Sign In</span>
+                        </button>
+                      </SignInButton>
+                    </div>
                   </SignedOut>
                   <SignedIn>
                     <UserButton
@@ -292,26 +309,10 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
                       </UserButton.MenuItems>
                     </UserButton>
                   </SignedIn>
-                </>
-              )}
-            </NotificationCenter>
-
-            <SignedOut>
-              <SignInButton mode="modal">
-                <button
-                  className="p-1.5 rounded-full bg-white text-black hover:bg-white/90 transition-colors sm:hidden"
-                  aria-label="Sign In"
-                >
-                  <User className="w-4 h-4" />
-                </button>
-              </SignInButton>
-              <SignInButton mode="modal">
-                <button className="hidden sm:flex px-3.5 py-1.5 rounded-full bg-white text-black hover:bg-white/90 text-xs font-medium transition-colors">
-                  Sign In
-                </button>
-              </SignInButton>
-            </SignedOut>
-          </div>
+                </div>
+              )
+            }}
+          </NotificationCenter>
         </nav>
       </header>
     </div>

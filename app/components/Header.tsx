@@ -164,7 +164,7 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
       }`}
     >
       <header className="px-4 sm:px-6 lg:px-8 py-3.5">
-        <nav className="flex justify-between items-center max-w-[90%] md:max-w-[88%] xl:max-w-[85%] mx-auto">
+        <nav className="flex justify-between items-center max-w-full min-[370px]:max-w-[90%] md:max-w-[88%] xl:max-w-[85%] mx-auto">
           {/* Left: Back button & Brand Logo */}
           <div className="flex items-center gap-3">
             {showBackButton && (
@@ -193,7 +193,7 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
           </div>
 
           {/* Right: Navigation Pill & User Actions */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1 min-[370px]:gap-2.5 sm:gap-3">
             {/* Quiet Nav Pill */}
             <div className="flex items-center gap-0.5 bg-white/[0.03] border border-white/[0.06] rounded-full p-1">
               <Link
@@ -246,7 +246,56 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
               </Link>
             </div>
 
-            {/* User Auth: Sign In or UserButton */}
+            <NotificationCenter>
+              {(toggleNotifications, unreadCount, isOpen) => (
+                <>
+                  <SignedOut>
+                    <button
+                      type="button"
+                      aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : "Notifications"}
+                      aria-expanded={isOpen}
+                      title="Notifications"
+                      onClick={toggleNotifications}
+                      className="relative rounded-full border border-white/10 bg-white/[0.03] p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white aria-expanded:text-white"
+                    >
+                      <Bell className="h-4 w-4" />
+                      {unreadCount > 0 && (
+                        <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#97ED8C] ring-2 ring-[#0A0A0A]" />
+                      )}
+                    </button>
+                  </SignedOut>
+                  <SignedIn>
+                    <UserButton
+                      appearance={{
+                        elements: {
+                          avatarBox:
+                            "w-7 h-7 rounded-full ring-1 ring-white/10 hover:ring-white/30 transition-all",
+                          userButtonPopoverActionButton__manageAccount: "hidden",
+                          userButtonPopoverRootBox: "max-w-[calc(100vw-1.5rem)]",
+                          userButtonPopoverCard:
+                            "w-[280px] max-w-[calc(100vw-1.5rem)] bg-[#121212] border border-white/[0.08] shadow-2xl shadow-black/80",
+                          userButtonPopoverFooter: "border-white/[0.06]",
+                        },
+                      }}
+                    >
+                      <UserButton.MenuItems>
+                        <UserButton.Link
+                          label="Profile"
+                          href="/profile"
+                          labelIcon={<User className="w-4 h-4 text-white" />}
+                        />
+                        <UserButton.Action
+                          label={unreadCount ? `Notifications (${unreadCount})` : "Notifications"}
+                          labelIcon={<Bell className="w-4 h-4 text-white" />}
+                          onClick={toggleNotifications}
+                        />
+                      </UserButton.MenuItems>
+                    </UserButton>
+                  </SignedIn>
+                </>
+              )}
+            </NotificationCenter>
+
             <SignedOut>
               <SignInButton mode="modal">
                 <button
@@ -262,39 +311,6 @@ export default function Header({ showBackButton = false, backUrl = "/" }: Header
                 </button>
               </SignInButton>
             </SignedOut>
-
-            <NotificationCenter>
-              {(openNotifications, unreadCount) => (
-                <SignedIn>
-                  <UserButton
-                    appearance={{
-                      elements: {
-                        avatarBox:
-                          "w-7 h-7 rounded-full ring-1 ring-white/10 hover:ring-white/30 transition-all",
-                        userButtonPopoverActionButton__manageAccount: "hidden",
-                        userButtonPopoverRootBox: "max-w-[calc(100vw-1.5rem)]",
-                        userButtonPopoverCard:
-                          "w-[280px] max-w-[calc(100vw-1.5rem)] bg-[#121212] border border-white/[0.08] shadow-2xl shadow-black/80",
-                        userButtonPopoverFooter: "border-white/[0.06]",
-                      },
-                    }}
-                  >
-                    <UserButton.MenuItems>
-                      <UserButton.Link
-                        label="Profile"
-                        href="/profile"
-                        labelIcon={<User className="w-4 h-4 text-white" />}
-                      />
-                      <UserButton.Action
-                        label={unreadCount ? `Notifications (${unreadCount})` : "Notifications"}
-                        labelIcon={<Bell className="w-4 h-4 text-white" />}
-                        onClick={openNotifications}
-                      />
-                    </UserButton.MenuItems>
-                  </UserButton>
-                </SignedIn>
-              )}
-            </NotificationCenter>
           </div>
         </nav>
       </header>

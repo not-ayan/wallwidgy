@@ -62,7 +62,7 @@ function getRelativeTime(timestamp: string): string {
 }
 
 export default function NotificationCenter({ children }: {
-  children: (open: () => void, unreadCount: number) => React.ReactNode
+  children: (toggle: () => void, unreadCount: number, isOpen: boolean) => React.ReactNode
 }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [readIds, setReadIds] = useState<string[]>([])
@@ -235,7 +235,7 @@ export default function NotificationCenter({ children }: {
 
   return (
     <div className="relative flex empty:hidden" ref={containerRef}>
-      {children(() => setIsOpen(true), unreadCount)}
+      {children(() => setIsOpen(open => !open), unreadCount, isOpen)}
 
       {/* Dropdown Popover */}
       {isOpen && (

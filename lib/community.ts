@@ -415,18 +415,35 @@ export function normalizeStringList(
   maxItems: number,
   options?: { lowercase?: boolean; stripHash?: boolean; maxLen?: number }
 ): string[] {
-  const rawList = Array.isArray(input)
-    ? input
-    : typeof input === 'string'
-      ? input.split(/[,\n]/)
-      : []
+  let rawList: unknown[] = []
+  if (Array.isArray(input)) {
+    rawList = input
+  } else if (typeof input === 'string') {
+    const trimmed = input.trim()
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) rawList = parsed
+      } catch {
+        rawList = trimmed.split(/[,\n]/)
+      }
+    } else {
+      rawList = trimmed.split(/[,\n]/)
+    }
+  }
 
   const maxLen = options?.maxLen ?? 32
   const seen = new Set<string>()
   const out: string[] = []
   for (const item of rawList) {
     if (typeof item !== 'string') continue
-    let clean = item.trim().replace(/\s+/g, ' ')
+    // Also clean previously double-encoded fragments like `["hashira"` or `"anime"]`
+    let clean = item
+      .trim()
+      .replace(/^\[+|\]+$/g, '')
+      .replace(/^"+|"+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
     if (options?.stripHash) clean = clean.replace(/^#+/, '')
     if (!clean) continue
     if (options?.lowercase) clean = clean.toLowerCase()

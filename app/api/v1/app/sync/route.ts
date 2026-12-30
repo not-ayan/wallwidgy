@@ -64,8 +64,8 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    if (Array.isArray(body.setups) || body.backdrop !== undefined) {
-      if (!authCtx.scopes.includes('setups')) {
+    if (Array.isArray(body.setups) || body.backdrop !== undefined || body.hiddenKeywords !== undefined) {
+      if (!authCtx.scopes.includes('setups') && (Array.isArray(body.setups) || body.backdrop !== undefined)) {
         return NextResponse.json(
           { error: 'insufficient_scope', error_description: 'Missing setups scope' },
           { status: 403, headers: NO_STORE_HEADERS }
@@ -81,6 +81,7 @@ export async function POST(request: NextRequest) {
         userId: authCtx.userId,
         setups: Array.isArray(body.setups) ? body.setups : undefined,
         backdrop: body.backdrop === undefined ? undefined : body.backdrop,
+        hiddenKeywords: body.hiddenKeywords === undefined ? undefined : body.hiddenKeywords,
       })
     }
 

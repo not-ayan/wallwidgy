@@ -31,3 +31,6 @@ database_id = "c29dd30b-06a5-42b3-82e0-3ad67ff4b5f9"
 binding = "COMMUNITY_R2"
 bucket_name = "wallwidgy"
 
+[ai]
+binding = "AI"
+

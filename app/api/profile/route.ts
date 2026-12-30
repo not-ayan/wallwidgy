@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth, clerkClient } from '@clerk/nextjs/server'
 import { createKeyedTaskQueue } from '@/lib/favorites-state'
 import { sanitizeSetups } from '@/app/api/setups/route'
+import { sanitizeHiddenKeywords } from '@/lib/app-account'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -37,6 +38,7 @@ export async function GET() {
         backdrop: (user.publicMetadata?.backdrop as string) || null,
         setups: sanitizeSetups(user.publicMetadata?.setups),
         favorites: (user.publicMetadata?.favorites as string[]) || [],
+        hiddenKeywords: sanitizeHiddenKeywords(user.publicMetadata?.hiddenKeywords),
       },
       {
         headers: {
@@ -68,6 +70,10 @@ export async function POST(request: NextRequest) {
 
     if (Array.isArray(body.setups)) {
       metadataToUpdate.setups = sanitizeSetups(body.setups)
+    }
+
+    if (body.hiddenKeywords !== undefined) {
+      metadataToUpdate.hiddenKeywords = sanitizeHiddenKeywords(body.hiddenKeywords)
     }
 
     if (Object.keys(metadataToUpdate).length > 0) {

@@ -47,6 +47,11 @@ const COLOR_MAP: Record<string, string> = {
   indigo: '#4B0082',
 }
 
+import {
+  buildWallpaperSearchBlob,
+  type WallpaperSearchItem,
+} from './smart-search'
+
 export interface SearchableWallpaperItem {
   wallpaper: {
     sha: string
@@ -60,6 +65,7 @@ export interface SearchableWallpaperItem {
   }
   hasData: boolean
   searchBlob: string
+  searchItem: WallpaperSearchItem
 }
 
 // Module-level in-memory singletons to prevent redundant network requests and CPU cycles
@@ -397,36 +403,7 @@ export async function getSearchableWallpapers(): Promise<SearchableWallpaperItem
     const mainFileName = item.file_main_name || `${item.file_name}.png`
     const cacheFileName = item.file_cache_name || `${item.file_name}.webp`
     const d = item.data
-
-    let searchBlob = ''
-    if (d) {
-      const parts: string[] = [
-        item.file_name || '',
-        item.file_main_name || '',
-        d.art_style || '',
-        d.series || '',
-        d.category || '',
-        d.mood || '',
-        d.technique || '',
-        d.color_palette || '',
-        d.scene_description || '',
-      ]
-      for (const arr of [
-        d.character_names,
-        d.primary_colors,
-        d.secondary_colors,
-        d.tags,
-        d.objects,
-        d.textures,
-      ]) {
-        if (Array.isArray(arr)) {
-          for (let j = 0; j < arr.length; j++) {
-            if (typeof arr[j] === 'string') parts.push(arr[j])
-          }
-        }
-      }
-      searchBlob = parts.join('\n').toLowerCase()
-    }
+    const searchBlob = buildWallpaperSearchBlob(item)
 
     entries[i] = {
       wallpaper: {
@@ -441,6 +418,7 @@ export async function getSearchableWallpapers(): Promise<SearchableWallpaperItem
       },
       hasData: Boolean(d),
       searchBlob,
+      searchItem: item,
     }
   }
 

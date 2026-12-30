@@ -255,6 +255,36 @@ export default function ProfileClient({
 
   // 2. Setups State (per-user, max 4, NO preloaded setups)
   const [setups, setSetups] = useState<Setup[]>([])
+  const [savedHiddenKeywords, setSavedHiddenKeywords] = useState<string[]>([])
+  const [hiddenKeywordsDraft, setHiddenKeywordsDraft] = useState("")
+  const [isSavingHiddenKeywords, setIsSavingHiddenKeywords] = useState(false)
+
+  const handleSaveHiddenKeywords = async (rawValue: string) => {
+    const cleaned = Array.from(
+      new Set(
+        rawValue
+          .split(/[,\n]+/)
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      )
+    ).slice(0, 100)
+    setIsSavingHiddenKeywords(true)
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hiddenKeywords: cleaned }),
+      })
+      if (!res.ok) throw new Error("Failed to save")
+      setSavedHiddenKeywords(cleaned)
+      setHiddenKeywordsDraft(cleaned.join(", "))
+      showSakugaToast(cleaned.length > 0 ? "Hidden keywords saved & synced" : "Hidden keywords cleared")
+    } catch {
+      showSakugaToast("Could not save hidden keywords")
+    } finally {
+      setIsSavingHiddenKeywords(false)
+    }
+  }
   const [activeSetupIndex, setActiveSetupIndex] = useState<number>(0)
   const [isEditingName, setIsEditingName] = useState<boolean>(false)
   const [editingNameValue, setEditingNameValue] = useState<string>("")
@@ -346,6 +376,13 @@ export default function ProfileClient({
             if (typeof window !== "undefined") {
               localStorage.setItem(backdropStorageKey, profileData.backdrop)
             }
+          }
+          if (Array.isArray(profileData.hiddenKeywords)) {
+            const serverHidden = profileData.hiddenKeywords.filter(
+              (v: unknown): v is string => typeof v === "string"
+            )
+            setSavedHiddenKeywords(serverHidden)
+            setHiddenKeywordsDraft(serverHidden.join(", "))
           }
           if (Array.isArray(profileData.setups)) {
             const serverSetups: Setup[] = profileData.setups.slice(0, MAX_SETUPS)
@@ -1341,6 +1378,64 @@ export default function ProfileClient({
                   ))}
                 </div>
               )}
+            </div>
+          </section>
+        )}
+
+        {isSignedIn && (
+          <section className="mt-10">
+            <div className="rounded-2xl bg-[#18181a] border border-white/[0.06] p-5 sm:p-6">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+                <div>
+                  <h2 className="text-base font-medium text-white tracking-[-0.015em]">
+                    Hidden keywords
+                  </h2>
+                  <p className="text-xs text-[#e5484d] mt-1">
+                    Warning: Experimental and may not work properly. Filtering relies on wallpaper metadata and tags, so some matching wallpapers might still appear or be hidden unintentionally.
+                  </p>
+                </div>
+                {savedHiddenKeywords.length > 0 && (
+                  <span className="text-[11px] font-medium text-[#9e9ea5] tabular-nums shrink-0">
+                    {savedHiddenKeywords.length} active
+                  </span>
+                )}
+              </div>
+
+              <textarea
+                value={hiddenKeywordsDraft}
+                onChange={(e) => setHiddenKeywordsDraft(e.target.value)}
+                rows={2}
+                placeholder="e.g. cars, dark, naruto"
+                className="w-full rounded-xl bg-[#111113] border border-white/[0.08] focus:border-white/25 focus:outline-none px-3.5 py-2.5 text-sm text-white placeholder:text-[#66666e] resize-y"
+              />
+
+              <p className="text-[11px] text-[#85858c] mt-2">
+                Comma-separated words. Syncs with your Android app across signed-in devices.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 mt-4">
+                {(savedHiddenKeywords.length > 0 || hiddenKeywordsDraft.trim().length > 0) && (
+                  <button
+                    type="button"
+                    disabled={isSavingHiddenKeywords}
+                    onClick={() => handleSaveHiddenKeywords("")}
+                    className="h-9 px-4 rounded-full bg-[#232325] border border-white/[0.08] hover:border-white/20 text-xs font-medium text-[#d4d4d8] transition-colors disabled:opacity-50"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={
+                    isSavingHiddenKeywords ||
+                    hiddenKeywordsDraft.trim() === savedHiddenKeywords.join(", ")
+                  }
+                  onClick={() => handleSaveHiddenKeywords(hiddenKeywordsDraft)}
+                  className="h-9 px-5 rounded-full bg-white text-[#111113] hover:bg-white/90 text-xs font-semibold transition-colors disabled:opacity-45"
+                >
+                  {isSavingHiddenKeywords ? "Saving..." : "Save"}
+                </button>
+              </div>
             </div>
           </section>
         )}

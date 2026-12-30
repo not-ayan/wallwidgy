@@ -22,7 +22,27 @@ export interface AppAccountSnapshot {
   backdrop: string | null
   favorites: string[]
   setups: UserSetup[]
+  hiddenKeywords: string[]
   syncedAt: number
+}
+
+export function sanitizeHiddenKeywords(raw: unknown): string[] {
+  const parts: string[] = Array.isArray(raw)
+    ? raw.filter((v): v is string => typeof v === 'string')
+    : typeof raw === 'string'
+      ? raw.split(/[,\n]+/)
+      : []
+
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of parts) {
+    const clean = part.trim().toLowerCase().slice(0, 60)
+    if (!clean || seen.has(clean)) continue
+    seen.add(clean)
+    out.push(clean)
+    if (out.length >= 100) break
+  }
+  return out
 }
 
 const userSyncQueue = createKeyedTaskQueue()
@@ -68,6 +88,7 @@ export function extractSnapshotFromClerkUser(user: any): AppAccountSnapshot {
     backdrop: rawBackdrop || null,
     favorites: deduplicateIds(rawFavs),
     setups: sanitizeSetups(user?.publicMetadata?.setups),
+    hiddenKeywords: sanitizeHiddenKeywords(user?.publicMetadata?.hiddenKeywords),
     syncedAt: Date.now(),
   }
 }
@@ -137,7 +158,8 @@ export async function updateAppUserSetupsAndBackdrop(params: {
   userId: string
   setups?: any[]
   backdrop?: string | null
-}): Promise<{ setups: UserSetup[]; backdrop: string | null }> {
+  hiddenKeywords?: string[] | string
+}): Promise<{ setups: UserSetup[]; backdrop: string | null; hiddenKeywords: string[] }> {
   return userSyncQueue.enqueue(params.userId, async () => {
     const client = await resolveClerkClient()
     const user = await client.users.getUser(params.userId)
@@ -146,6 +168,7 @@ export async function updateAppUserSetupsAndBackdrop(params: {
     const patch: Record<string, unknown> = {}
     let nextSetups = current.setups
     let nextBackdrop = current.backdrop
+    let nextHiddenKeywords = current.hiddenKeywords
 
     if (Array.isArray(params.setups)) {
       nextSetups = sanitizeSetups(params.setups)
@@ -159,13 +182,18 @@ export async function updateAppUserSetupsAndBackdrop(params: {
       patch.backdrop = nextBackdrop
     }
 
+    if (params.hiddenKeywords !== undefined) {
+      nextHiddenKeywords = sanitizeHiddenKeywords(params.hiddenKeywords)
+      patch.hiddenKeywords = nextHiddenKeywords
+    }
+
     if (Object.keys(patch).length > 0) {
       await client.users.updateUserMetadata(params.userId, {
         publicMetadata: patch,
       })
     }
 
-    return { setups: nextSetups, backdrop: nextBackdrop }
+    return { setups: nextSetups, backdrop: nextBackdrop, hiddenKeywords: nextHiddenKeywords }
   })
 }
 

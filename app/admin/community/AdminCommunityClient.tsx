@@ -2,8 +2,14 @@
 
 import React, { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
+import dynamic from "next/dynamic"
 import { useAuth } from "@clerk/nextjs"
-import { BookOpen, Check, ChevronDown, ExternalLink, Flag, ShieldAlert, Trash2, X } from "lucide-react"
+import { BookOpen, Check, ChevronDown, ExternalLink, Eye, Flag, ShieldAlert, Trash2, X } from "lucide-react"
+
+const CommunityWallpaperModal = dynamic(
+  () => import("@/app/components/CommunityWallpaperModal"),
+  { ssr: false }
+)
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
 import {
@@ -61,6 +67,7 @@ export default function AdminCommunityClient() {
   const [forbidden, setForbidden] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [previewId, setPreviewId] = useState<string | null>(null)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [noticeDraft, setNoticeDraft] = useState("")
   const [rulesTextDraft, setRulesTextDraft] = useState("")
@@ -385,18 +392,29 @@ export default function AdminCommunityClient() {
                       className="rounded-2xl bg-[#121212] border border-white/[0.08] p-5 grid grid-cols-1 lg:grid-cols-12 gap-6"
                     >
                       <div className="lg:col-span-4 space-y-3">
-                        <a
-                          href={item.fullUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block rounded-xl overflow-hidden bg-[#0A0A0A] border border-white/[0.06]"
+                        <button
+                          type="button"
+                          onClick={() => setPreviewId(item.id)}
+                          className="group relative block w-full rounded-xl overflow-hidden bg-[#0A0A0A] border border-white/[0.06] hover:border-white/25 transition-colors cursor-pointer text-left"
                         >
                           <img
                             src={item.thumbUrl}
-                            alt={item.title}
+                            alt={draft.title || item.title}
                             className="w-full max-h-[340px] object-contain"
                           />
-                        </a>
+                          <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-black/75 backdrop-blur-sm border border-white/15 text-[11px] font-medium text-[#EDEDED] opacity-90 group-hover:opacity-100 transition-opacity">
+                            <Eye className="w-3 h-3" />
+                            <span>Preview</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewId(item.id)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-[#EDEDED] transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[#8E8E8E]" />
+                          <span>Preview as displayed</span>
+                        </button>
                         <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8E8E8E]">
                           <span>
                             {item.orientation} · {item.width}×{item.height}
@@ -610,6 +628,66 @@ export default function AdminCommunityClient() {
       </div>
 
       <Footer />
+
+      {(() => {
+        const previewIdx = previewId ? items.findIndex((x) => x.id === previewId) : -1
+        const rawPreview = previewIdx >= 0 ? items[previewIdx] : null
+        const previewDraft = rawPreview ? drafts[rawPreview.id] || toDraft(rawPreview) : null
+        const previewItem: CommunitySubmissionDTO | null =
+          rawPreview && previewDraft
+            ? {
+                ...rawPreview,
+                title: previewDraft.title.trim() || rawPreview.title,
+                category: previewDraft.category || rawPreview.category,
+                series: previewDraft.series.trim() || null,
+                tags: previewDraft.tagsText
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                characterNames: previewDraft.characterText
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                artStyle: previewDraft.artStyle.trim() || null,
+                mood: previewDraft.mood.trim() || null,
+                description: previewDraft.description.trim() || null,
+              }
+            : null
+
+        return (
+          <CommunityWallpaperModal
+            isOpen={Boolean(previewItem)}
+            item={previewItem}
+            currentIndex={previewIdx}
+            totalCount={items.length}
+            isAdmin={true}
+            hasPrevious={previewIdx > 0}
+            hasNext={previewIdx >= 0 && previewIdx < items.length - 1}
+            onPrevious={() => {
+              if (previewIdx > 0) setPreviewId(items[previewIdx - 1].id)
+            }}
+            onNext={() => {
+              if (previewIdx >= 0 && previewIdx < items.length - 1) {
+                setPreviewId(items[previewIdx + 1].id)
+              }
+            }}
+            onClose={() => setPreviewId(null)}
+            onToggleLike={() => {
+              showSakugaToast("Preview mode — likes are disabled in moderation")
+            }}
+            onDownload={(it) => {
+              window.open(it.fullUrl, "_blank", "noopener,noreferrer")
+            }}
+            onReport={async () => {
+              showSakugaToast("Preview mode — reports are disabled in moderation")
+            }}
+            onDelete={async (it) => {
+              setPreviewId(null)
+              await performAction(it, "remove")
+            }}
+          />
+        )
+      })()}
     </main>
   )
 }

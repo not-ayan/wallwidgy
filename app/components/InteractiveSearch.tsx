@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import type { Wallpaper } from "./WallpaperModal"
 import { getSearchableWallpapers, type SearchableWallpaperItem } from "@/lib/wallpaper-store"
+import { scoreWallpaperSearchItem } from "@/lib/smart-search"
 import { createLatestRequestGuard } from "@/lib/ui-state-helpers"
 import { useFavorites } from "@/hooks/use-favorites"
 import { useBackHandler } from "@/hooks/use-back-handler"
@@ -143,26 +144,29 @@ export default function InteractiveSearch({
 
       const trimmed = searchQuery.trim()
       const effectiveQuery = tag ? (trimmed ? `${trimmed} ${tag}` : tag) : trimmed
-      const qTerms = effectiveQuery ? effectiveQuery.toLowerCase().split(/\s+/).filter(Boolean) : []
+      const cleanQuery = effectiveQuery.toLowerCase()
+      const qTerms = cleanQuery ? cleanQuery.split(/\s+/).filter(Boolean) : []
       const targetPlatform = currentPlatform === "desktop" ? "Desktop" : currentPlatform === "mobile" ? "Mobile" : null
       const requestId = searchGuardRef.current.next()
 
-      const matched: Wallpaper[] = []
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i]
-        if (targetPlatform && entry.wallpaper.platform !== targetPlatform) continue
-        if (qTerms.length > 0) {
-          if (!entry.hasData) continue
-          let allMatch = true
-          for (let j = 0; j < qTerms.length; j++) {
-            if (!entry.searchBlob.includes(qTerms[j])) {
-              allMatch = false
-              break
-            }
-          }
-          if (!allMatch) continue
+      let matched: Wallpaper[]
+      if (qTerms.length === 0) {
+        matched = []
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i]
+          if (targetPlatform && entry.wallpaper.platform !== targetPlatform) continue
+          matched.push(entry.wallpaper)
         }
-        matched.push(entry.wallpaper)
+      } else {
+        const scored: { wallpaper: Wallpaper; score: number }[] = []
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i]
+          if (targetPlatform && entry.wallpaper.platform !== targetPlatform) continue
+          const score = scoreWallpaperSearchItem(entry.searchItem, cleanQuery, qTerms)
+          if (score > 0) scored.push({ wallpaper: entry.wallpaper, score })
+        }
+        scored.sort((a, b) => b.score - a.score)
+        matched = scored.map((s) => s.wallpaper)
       }
 
       if (!searchGuardRef.current.isCurrent(requestId)) return

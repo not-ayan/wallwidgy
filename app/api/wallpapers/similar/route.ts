@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     }
 
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 1800)
+    const timeout = setTimeout(() => controller.abort(), 6500)
     let hits: { id: string; score: number }[] = []
     try {
       const res = await fetch(

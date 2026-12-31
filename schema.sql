@@ -51,3 +51,13 @@ CREATE TABLE IF NOT EXISTS community_config (
   updated_by TEXT,
   updated_at INTEGER NOT NULL
 );
+
+-- Banned community uploaders (blocked from creating new submissions)
+CREATE TABLE IF NOT EXISTS community_bans (
+  user_id TEXT PRIMARY KEY,
+  author_name TEXT,
+  author_handle TEXT,
+  reason TEXT,
+  banned_by TEXT,
+  created_at INTEGER NOT NULL
+);

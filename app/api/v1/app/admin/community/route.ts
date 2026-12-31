@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     const body = (await request.json().catch(() => null)) as {
       id?: string
-      action?: 'approve' | 'reject' | 'remove' | 'dismiss_reports'
+      action?: 'approve' | 'reject' | 'remove' | 'dismiss_reports' | 'edit'
       rejectReason?: string | null
       metadata?: Partial<CommunityMetadataInput>
     } | null

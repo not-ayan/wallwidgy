@@ -293,10 +293,6 @@ export default function CommunityWallpaperModal({
         </button>
       </div>
 
-      {item.description && (
-        <p className="text-xs text-[#8E8E8E] leading-relaxed">{item.description}</p>
-      )}
-
       {/* Creator */}
       <div className="flex items-center gap-3 p-3 rounded-xl bg-[#18181A] border border-white/[0.06]">
         {item.author.avatarUrl ? (

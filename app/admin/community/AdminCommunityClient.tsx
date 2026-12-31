@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import { useAuth } from "@clerk/nextjs"
-import { BookOpen, Check, ChevronDown, ExternalLink, Eye, Flag, ShieldAlert, Trash2, X } from "lucide-react"
+import { Ban, BookOpen, Check, ChevronDown, ExternalLink, Eye, Flag, ShieldAlert, Trash2, X } from "lucide-react"
 
 const CommunityWallpaperModal = dynamic(
   () => import("@/app/components/CommunityWallpaperModal"),
@@ -24,7 +24,16 @@ import {
 } from "@/lib/community-client"
 import { showSakugaToast } from "@/lib/toast"
 
-type QueueTab = "pending" | "reported" | "approved" | "rejected"
+type QueueTab = "pending" | "reported" | "approved" | "rejected" | "banned"
+
+interface CommunityBanDTO {
+  userId: string
+  authorName: string | null
+  authorHandle: string | null
+  reason: string | null
+  bannedBy: string | null
+  createdAt: number
+}
 
 interface DraftEdit {
   title: string
@@ -56,6 +65,7 @@ export default function AdminCommunityClient() {
   const { isLoaded, isSignedIn } = useAuth()
   const [tab, setTab] = useState<QueueTab>("pending")
   const [items, setItems] = useState<CommunitySubmissionDTO[]>([])
+  const [bans, setBans] = useState<CommunityBanDTO[]>([])
   const [counts, setCounts] = useState<CommunityAdminCountsDTO>({
     pending: 0,
     reported: 0,
@@ -121,8 +131,81 @@ export default function AdminCommunityClient() {
     }
   }
 
-  const loadQueue = useCallback(async () => {
+  const loadBans = useCallback(async () => {
     if (!isSignedIn) return
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/admin/community/bans", { cache: "no-store" })
+      if (res.status === 403 || res.status === 401) {
+        setForbidden(true)
+        setBans([])
+        return
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.message || "Failed to load banned users")
+      }
+      const data = (await res.json()) as { items?: CommunityBanDTO[] }
+      setBans(Array.isArray(data.items) ? data.items : [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load banned users")
+    } finally {
+      setLoading(false)
+    }
+  }, [isSignedIn])
+
+  const banAuthor = async (item: CommunitySubmissionDTO) => {
+    const draft = drafts[item.id] || toDraft(item)
+    const defaultReason = draft.rejectReason.trim() || "Repeated policy violations"
+    const reason = window.prompt(
+      `Ban ${item.author.name || item.author.id} from uploading to the community?\n\nOptional reason:`,
+      defaultReason
+    )
+    if (reason === null) return
+    setBusyId(item.id)
+    try {
+      const res = await fetch("/api/admin/community/bans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: item.author.id,
+          authorName: item.author.name || null,
+          authorHandle: item.author.handle || null,
+          reason: reason.trim() || null,
+        }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.message || "Failed to ban user")
+      showSakugaToast(`Banned ${item.author.name || "user"}`)
+      await loadBans()
+    } catch (err) {
+      showSakugaToast(err instanceof Error ? err.message : "Could not ban user")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const unbanUser = async (userId: string) => {
+    setBusyId(userId)
+    try {
+      const res = await fetch(
+        `/api/admin/community/bans?userId=${encodeURIComponent(userId)}`,
+        { method: "DELETE" }
+      )
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.message || "Failed to unban user")
+      showSakugaToast("User unbanned")
+      await loadBans()
+    } catch (err) {
+      showSakugaToast(err instanceof Error ? err.message : "Could not unban user")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const loadQueue = useCallback(async () => {
+    if (!isSignedIn || tab === "banned") return
     setLoading(true)
     setError(null)
     setForbidden(false)
@@ -161,8 +244,13 @@ export default function AdminCommunityClient() {
   }, [isSignedIn, tab])
 
   useEffect(() => {
-    if (isSignedIn) loadQueue()
-  }, [isSignedIn, loadQueue])
+    if (!isSignedIn) return
+    if (tab === "banned") {
+      loadBans()
+    } else {
+      loadQueue()
+    }
+  }, [isSignedIn, tab, loadQueue, loadBans])
 
   const patchDraft = (id: string, patch: Partial<DraftEdit>) => {
     setDrafts((prev) => ({
@@ -186,7 +274,7 @@ export default function AdminCommunityClient() {
 
   const performAction = async (
     item: CommunitySubmissionDTO,
-    action: "approve" | "reject" | "remove" | "dismiss_reports"
+    action: "approve" | "reject" | "remove" | "dismiss_reports" | "edit"
   ) => {
     const draft = drafts[item.id] || toDraft(item)
     setBusyId(item.id)
@@ -222,11 +310,13 @@ export default function AdminCommunityClient() {
       showSakugaToast(
         action === "approve"
           ? "Approved and published"
-          : action === "reject"
-            ? "Submission returned"
-            : action === "remove"
-              ? "Submission removed"
-              : "Reports dismissed"
+          : action === "edit"
+            ? "Changes saved"
+            : action === "reject"
+              ? "Submission returned"
+              : action === "remove"
+                ? "Submission removed"
+                : "Reports dismissed"
       )
       await loadQueue()
     } catch (err) {
@@ -241,6 +331,7 @@ export default function AdminCommunityClient() {
     { id: "reported", label: "Reported", count: counts.reported },
     { id: "approved", label: "Approved", count: counts.approved },
     { id: "rejected", label: "Returned", count: counts.rejected },
+    { id: "banned", label: "Banned", count: bans.length },
   ]
 
   return (
@@ -361,7 +452,51 @@ export default function AdminCommunityClient() {
               )}
             </section>
 
-            {error ? (
+            {tab === "banned" ? (
+              loading ? (
+                <div className="py-24 flex justify-center">
+                  <div className="w-5 h-5 border border-white/20 border-t-[#EDEDED] rounded-full animate-spin" />
+                </div>
+              ) : bans.length === 0 ? (
+                <div className="my-12 rounded-2xl bg-[#121212] border border-white/[0.08] p-10 text-center">
+                  <p className="text-sm text-[#8E8E8E]">No banned users.</p>
+                </div>
+              ) : (
+                <div className="mt-6 space-y-3">
+                  {bans.map((b) => (
+                    <div
+                      key={b.userId}
+                      className="rounded-2xl bg-[#121212] border border-white/[0.08] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#EDEDED] truncate">
+                          {b.authorName || "Unknown user"}
+                          {b.authorHandle ? (
+                            <span className="ml-2 text-xs text-[#8E8E8E] font-normal">
+                              @{b.authorHandle}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#66666A] mt-0.5 truncate">
+                          {b.userId} · {formatRelativeDate(b.createdAt)}
+                        </p>
+                        {b.reason ? (
+                          <p className="text-xs text-[#A1A1AA] mt-1">{b.reason}</p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === b.userId}
+                        onClick={() => unbanUser(b.userId)}
+                        className="h-9 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.10] text-xs font-medium text-[#EDEDED] shrink-0 disabled:opacity-40"
+                      >
+                        Unban
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : error ? (
               <div className="my-12 rounded-2xl bg-[#121212] border border-white/[0.08] p-8 text-center">
                 <p className="text-sm text-[#EDEDED]">{error}</p>
                 <button
@@ -572,7 +707,18 @@ export default function AdminCommunityClient() {
                           </div>
                         </div>
 
-                        <div className="mt-auto pt-4 border-t border-white/[0.06] flex items-center justify-end gap-2 flex-wrap">
+                        <div className="mt-auto pt-4 border-t border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => banAuthor(item)}
+                            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-[#DF8484]/10 hover:bg-[#DF8484]/20 border border-[#DF8484]/25 text-xs font-medium text-[#DF8484] disabled:opacity-40"
+                          >
+                            <Ban className="w-3.5 h-3.5 stroke-[1.5]" />
+                            <span>Ban user</span>
+                          </button>
+
+                          <div className="flex items-center justify-end gap-2 flex-wrap">
                           {item.reportCount > 0 && (
                             <button
                               type="button"
@@ -608,7 +754,9 @@ export default function AdminCommunityClient() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => performAction(item, "approve")}
+                            onClick={() =>
+                              performAction(item, item.status === "approved" ? "edit" : "approve")
+                            }
                             className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#EDEDED] text-[#0A0A0A] hover:bg-white text-xs font-medium disabled:opacity-40"
                           >
                             <Check className="w-3.5 h-3.5 stroke-[1.5]" />
@@ -616,6 +764,7 @@ export default function AdminCommunityClient() {
                               {item.status === "approved" ? "Save changes" : "Approve"}
                             </span>
                           </button>
+                          </div>
                         </div>
                       </div>
                     </article>

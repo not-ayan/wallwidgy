@@ -389,6 +389,16 @@ async function ensureCommunityTables(db: any): Promise<void> {
         updated_at INTEGER NOT NULL
       )`
     ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS community_bans (
+        user_id TEXT PRIMARY KEY,
+        author_name TEXT,
+        author_handle TEXT,
+        reason TEXT,
+        banned_by TEXT,
+        created_at INTEGER NOT NULL
+      )`
+    ),
   ])
   tablesInitialized = true
 }
@@ -749,6 +759,18 @@ export async function createCommunitySubmission(params: {
 
   if (db) {
     await ensureCommunityTables(db)
+    const banRow = (await db
+      .prepare(`SELECT reason FROM community_bans WHERE user_id = ?`)
+      .bind(params.author.id)
+      .first()) as { reason?: string | null } | null
+    if (banRow) {
+      const reason = typeof banRow.reason === 'string' && banRow.reason.trim() ? `: ${banRow.reason.trim()}` : ''
+      throw new CommunityError(
+        'user_banned',
+        `Your account is banned from uploading to the community${reason}`,
+        403
+      )
+    }
     const countRow = await db
       .prepare(
         `SELECT COUNT(*) AS cnt FROM community_submissions
@@ -1172,7 +1194,7 @@ export async function listAdminCommunitySubmissions(params: {
 export async function reviewCommunitySubmission(params: {
   id: string
   adminUserId: string
-  action: 'approve' | 'reject' | 'remove' | 'dismiss_reports'
+  action: 'approve' | 'reject' | 'remove' | 'dismiss_reports' | 'edit'
   rejectReason?: string | null
   metadataPatch?: Partial<CommunityMetadataInput>
   mediaApiBase?: string
@@ -1262,6 +1284,8 @@ export async function reviewCommunitySubmission(params: {
         : 'Removed by moderator'
   } else if (params.action === 'dismiss_reports') {
     nextReportCount = 0
+  } else if (params.action === 'edit') {
+    // Metadata-only update (rename / recategorize / edit tags) without touching status or R2 objects
   }
 
   const updated: CommunitySubmissionRow = {
@@ -1283,8 +1307,8 @@ export async function reviewCommunitySubmission(params: {
     status: nextStatus,
     reject_reason: nextRejectReason,
     report_count: nextReportCount,
-    reviewed_by: params.adminUserId,
-    reviewed_at: now,
+    reviewed_by: params.action === 'edit' ? row.reviewed_by : params.adminUserId,
+    reviewed_at: params.action === 'edit' ? row.reviewed_at : now,
     updated_at: now,
   }
 
@@ -1729,4 +1753,97 @@ export async function updateCommunityConfig(input: {
     .run()
 
   return payload
+}
+
+export interface CommunityBan {
+  userId: string
+  authorName: string | null
+  authorHandle: string | null
+  reason: string | null
+  bannedBy: string | null
+  createdAt: number
+}
+
+export async function listCommunityBans(): Promise<CommunityBan[]> {
+  const db = await getD1()
+  if (!db) return []
+  await ensureCommunityTables(db)
+  const res = await db
+    .prepare(
+      `SELECT user_id, author_name, author_handle, reason, banned_by, created_at
+       FROM community_bans
+       ORDER BY created_at DESC`
+    )
+    .all()
+  const rows = Array.isArray(res?.results) ? res.results : []
+  return rows.map((r: any) => ({
+    userId: String(r.user_id || ''),
+    authorName: r.author_name ? String(r.author_name) : null,
+    authorHandle: r.author_handle ? String(r.author_handle) : null,
+    reason: r.reason ? String(r.reason) : null,
+    bannedBy: r.banned_by ? String(r.banned_by) : null,
+    createdAt: Number(r.created_at || 0),
+  }))
+}
+
+export async function banCommunityUser(params: {
+  userId: string
+  authorName?: string | null
+  authorHandle?: string | null
+  reason?: string | null
+  adminUserId: string
+}): Promise<CommunityBan> {
+  const userId = params.userId.trim()
+  if (!userId) {
+    throw new CommunityError('invalid_user', 'Missing user id to ban', 400)
+  }
+  const admins = await getAdminUserIds()
+  if (admins.has(userId)) {
+    throw new CommunityError('cannot_ban_admin', 'Cannot ban an administrator account', 400)
+  }
+  const db = await getD1()
+  if (!db) {
+    throw new CommunityError('db_unavailable', 'Database unavailable', 503)
+  }
+  await ensureCommunityTables(db)
+  const now = Date.now()
+  const authorName = params.authorName?.trim().slice(0, 80) || null
+  const authorHandle = params.authorHandle?.trim().slice(0, 60) || null
+  const reason = params.reason?.trim().slice(0, 180) || null
+
+  await db
+    .prepare(
+      `INSERT INTO community_bans (user_id, author_name, author_handle, reason, banned_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         author_name = COALESCE(excluded.author_name, community_bans.author_name),
+         author_handle = COALESCE(excluded.author_handle, community_bans.author_handle),
+         reason = excluded.reason,
+         banned_by = excluded.banned_by,
+         created_at = excluded.created_at`
+    )
+    .bind(userId, authorName, authorHandle, reason, params.adminUserId, now)
+    .run()
+
+  return {
+    userId,
+    authorName,
+    authorHandle,
+    reason,
+    bannedBy: params.adminUserId,
+    createdAt: now,
+  }
+}
+
+export async function unbanCommunityUser(userId: string): Promise<void> {
+  const cleanId = userId.trim()
+  if (!cleanId) {
+    throw new CommunityError('invalid_user', 'Missing user id to unban', 400)
+  }
+  const db = await getD1()
+  if (!db) {
+    throw new CommunityError('db_unavailable', 'Database unavailable', 503)
+  }
+  await ensureCommunityTables(db)
+  await db.prepare(`DELETE FROM community_bans WHERE user_id = ?`).bind(cleanId).run()
 }

@@ -116,7 +116,6 @@ export default function SubmitClient() {
   const [tags, setTags] = useState<string[]>([])
   const [artStyle, setArtStyle] = useState<string>("")
   const [mood, setMood] = useState<string>("")
-  const [description, setDescription] = useState("")
   const [sourceUrl, setSourceUrl] = useState("")
   const [confirmedRights, setConfirmedRights] = useState(false)
 
@@ -200,7 +199,6 @@ export default function SubmitClient() {
       if (tags.length > 0) form.append("tags", JSON.stringify(tags))
       if (artStyle) form.append("artStyle", artStyle)
       if (mood) form.append("mood", mood)
-      if (description.trim()) form.append("description", description.trim())
       if (sourceUrl.trim()) form.append("sourceUrl", sourceUrl.trim())
 
       const res = await fetch("/api/community", {
@@ -275,7 +273,6 @@ export default function SubmitClient() {
                   setTags([])
                   setArtStyle("")
                   setMood("")
-                  setDescription("")
                   setSourceUrl("")
                   setConfirmedRights(false)
                   setSubmittedOk(false)
@@ -529,26 +526,6 @@ export default function SubmitClient() {
                       ))}
                     </select>
                   </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between mb-1.5">
-                    <label htmlFor="description" className="text-xs font-medium text-[#8E8E8E]">
-                      Notes
-                    </label>
-                    <span className="text-[11px] font-mono tabular-nums text-[#5E5E64]">
-                      {description.length}/240
-                    </span>
-                  </div>
-                  <textarea
-                    id="description"
-                    rows={3}
-                    maxLength={240}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Optional credit or context"
-                    className="w-full rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 py-2 text-xs text-[#EDEDED] placeholder-[#5E5E64] focus:outline-none focus:border-white/[0.2] resize-none"
-                  />
                 </div>
 
                 <label className="flex items-start gap-2.5 cursor-pointer pt-1">

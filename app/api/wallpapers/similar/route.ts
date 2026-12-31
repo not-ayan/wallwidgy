@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     }
 
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 6500)
+    const timeout = setTimeout(() => controller.abort(), 12000)
     let hits: { id: string; score: number }[] = []
     try {
       const res = await fetch(
@@ -59,6 +59,12 @@ export async function GET(request: NextRequest) {
       }
     )
   } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      return NextResponse.json(
+        { error: 'Similar lookup timed out', wallpapers: [], mode: 'timeout' },
+        { status: 504, headers: { 'Cache-Control': 'no-store' } }
+      )
+    }
     console.error('Similar error:', error)
     return NextResponse.json({ error: 'Similar lookup failed', wallpapers: [] }, { status: 500 })
   }
